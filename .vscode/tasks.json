@@ -2,6 +2,64 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "conan install (Debug)",
+      "type": "shell",
+      "command": "conan install . -of build -s build_type=Debug --build=missing",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "configure (Debug)",
+      "type": "shell",
+      "command": "cmake --preset conan-debug",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$cmake"],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "build (Debug)",
+      "type": "shell",
+      "command": "cmake --build --preset conan-debug",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "test (Debug)",
+      "type": "shell",
+      "command": "ctest --preset conan-debug",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "deploy bundle (Debug)",
+      "type": "shell",
+      "command": "cmake --build --preset conan-debug --target tide_bundle && ./scripts/verify_bundle.sh build/Debug/Tide.app",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build (Debug)"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "smoke (Debug, offscreen)",
+      "type": "shell",
+      "command": "env -u QT_PLUGIN_PATH -u DYLD_LIBRARY_PATH TIDE_DATA_DIR=\"$(mktemp -d)\" QT_QPA_PLATFORM=offscreen ./build/Debug/Tide.app/Contents/MacOS/Tide --smoke",
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build (Debug)"],
+      "problemMatcher": []
+    },
+    {
+      "label": "probe link (Debug)",
+      "type": "shell",
+      "command": "bash scripts/probe_link.sh conan-debug",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
       "label": "conan install (Release)",
       "type": "shell",
       "command": "conan install . -of build -s build_type=Release --build=missing",
@@ -10,20 +68,12 @@
       "presentation": { "reveal": "always", "panel": "shared" }
     },
     {
-      "label": "cmake configure (Release)",
-      "type": "shell",
-      "command": "cmake --preset conan-release",
-      "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": ["$cmake"],
-      "presentation": { "reveal": "always", "panel": "shared" }
-    },
-    {
       "label": "build (Release)",
       "type": "shell",
-      "command": "cmake --build --preset conan-release",
+      "command": "cmake --preset conan-release && cmake --build --preset conan-release",
       "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["conan install (Release)"],
       "problemMatcher": ["$gcc"],
-      "group": { "kind": "build", "isDefault": true },
       "presentation": { "reveal": "always", "panel": "shared" }
     },
     {
@@ -31,28 +81,17 @@
       "type": "shell",
       "command": "ctest --preset conan-release",
       "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build (Release)"],
       "problemMatcher": [],
-      "group": { "kind": "test", "isDefault": true },
       "presentation": { "reveal": "always", "panel": "shared" }
     },
     {
-      "label": "smoke run (offscreen)",
-      "type": "shell",
-      "command": "${workspaceFolder}/build/Release/tide_app.app/Contents/MacOS/tide_app --smoke",
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "env": { "QT_QPA_PLATFORM": "offscreen" }
-      },
-      "dependsOn": ["build (Release)"],
-      "problemMatcher": []
-    },
-    {
-      "label": "bootstrap (Release)",
+      "label": "bootstrap (Debug)",
       "dependsOrder": "sequence",
       "dependsOn": [
-        "conan install (Release)",
-        "cmake configure (Release)",
-        "build (Release)"
+        "conan install (Debug)",
+        "configure (Debug)",
+        "build (Debug)"
       ],
       "problemMatcher": []
     }

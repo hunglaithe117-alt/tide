@@ -1,50 +1,33 @@
 # Tide
 
-A local-first RSS / Atom / JSON Feed reader for macOS, written in C++20 with
-Qt 6. It replaces the free tier of the feeder.co app installed on this machine
-(`/Applications/Feeder.app`) with an app that has no feed limits, no forced
-30-minute polling, no 50-post cap, full-text search, folders, tags,
-notifications, and a path to feeder.co Plus/Pro reading features.
+A **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for macOS, written in C++20 with Qt 6.
 
-Status: **architecture design**. No implementation yet.
+Unlike cloud-gated feed readers such as `/Applications/Feeder.app` (feeder.co), Tide has **no tiers, no paywalls, and no artificial limits**: unlimited feeds, 1-minute minimum polling, configurable/unlimited retention, full-text search across every stored article and note, nested folders, tags, rules & filters, duplicate grouping, full-text article extraction, daily briefing & local dashboard, unlimited macOS TTS, native source adapters (YouTube, Mastodon, Bluesky, Telegram, Google News, HTML scrape, IMAP newsletters), webhook integrations, static RSS/HTML publishing, opt-in BYO-key AI, and optional self-hosted sync.
 
-## Documents
+Status: **Detailed Design complete** (baseline + 8 implementation specifications under `docs/design/`).
+
+## Documentation
 
 | File | Contents |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | System design: layers, threads, ingestion, storage, UI, security, build (Conan 2 + CMake), roadmap |
-| [docs/feature-scope.md](docs/feature-scope.md) | feeder.co tier matrix, what Tide must match, migration via OPML |
-| [docs/schema.sql](docs/schema.sql) | v1 SQLite baseline (FTS5, rules, outbox) |
+| [docs/feature-scope.md](docs/feature-scope.md) | Complete free & unlimited capability specification and engineering milestones (`M1`–`M5`) |
+| [docs/architecture.md](docs/architecture.md) | Reconciled v0.2 system architecture: strict dependency DAG, threading, budgets, ADRs |
+| [docs/schema.sql](docs/schema.sql) | Verified SQLite v1 baseline schema (`001_init.sql` source of truth) |
+| [docs/design/README.md](docs/design/README.md) | Detailed Design index (specs `01`–`08`) and Requirement Traceability Matrix |
 
-## Why reimplement
+## Migration from Feeder
 
-The installed Feeder is the iPadOS React Native build running on macOS; the
-subscriptions live in feeder.co's cloud. Nothing is portable except the OPML
-export. Tide imports that OPML and fetches everything directly, locally.
+Export your subscriptions from Feeder (`Settings → Import/Export → Export OPML`) and import the OPML file into Tide. Nested folders are preserved automatically; no Feeder account or API is used.
 
-## Scope
+## Build (Conan 2 + CMake)
 
-- **v1** — add feed by URL/OPML, folders, unread, article list + reader,
-  star, search, background polling with conditional GET and backoff,
-  notifications, dark mode, keyboard navigation.
-- **v2** — tags, rules/filters, duplicate filter, retention, full-text
-  extraction, digest, notes, TTS.
-- **v3** — extra source adapters, webhook integrations, static publishing,
-  optional AI summaries/translation, optional self-hosted sync.
-
-Non-goals: team sharing, hosted newsletters, billing, cloud sync of feeder.co,
-mobile clients.
-
-## Build (planned)
-
-Conan 2 + CMake. Qt 6.12 comes from ConanCenter as a prebuilt macOS arm64
-package (`shared=True`); SQLite is built with FTS5 enabled.
+See [docs/design/01-module-and-build-spec.md](docs/design/01-module-and-build-spec.md) for the strict CMake target graph, Conan 2 profile, and macOS bundle verification gate.
 
 ```sh
 conan install . -of build -s build_type=Release --build=missing
 cmake --preset conan-release
 cmake --build --preset conan-release
+ctest --preset conan-release
 ```
 
-Qt is used under LGPLv3 and linked dynamically. Other dependencies: libxml2
-(MIT), SQLite (public domain), lexbor (Apache-2.0), spdlog (MIT), Catch2 (BSL).
+Qt 6 is linked dynamically under LGPLv3. Other dependencies: `libxml2` (MIT), `SQLite` (public domain), `lexbor` (Apache-2.0), `spdlog` (MIT), `Catch2` (BSL-1.0).

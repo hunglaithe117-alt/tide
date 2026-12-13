@@ -1,0 +1,6 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/migrations">
+        <file alias="001_init.sql">migrations/001_init.sql</file>
+    </qresource>
+</RCC>

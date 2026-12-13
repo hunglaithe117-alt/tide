@@ -1,0 +1,116 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "TIDE_QT_PREFIX": "$env{HOME}/Qt/6.12.1/macos"
+      }
+    },
+    {
+      "name": "conan-debug",
+      "inherits": "base",
+      "displayName": "Debug (Conan deps, Official Qt)",
+      "description": "conan install . -of build -s build_type=Debug --build=missing",
+      "binaryDir": "${sourceDir}/build/Debug",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Debug/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "conan-release",
+      "inherits": "base",
+      "displayName": "Release (Conan deps, Official Qt)",
+      "description": "conan install . -of build -s build_type=Release --build=missing",
+      "binaryDir": "${sourceDir}/build/Release",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Release/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "conan-asan",
+      "inherits": "base",
+      "displayName": "ASan+UBSan",
+      "description": "conan install . -of build/Asan -s build_type=Debug --build=missing",
+      "binaryDir": "${sourceDir}/build/Asan",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Asan/Debug/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all",
+        "CMAKE_OBJCXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "conan-tsan",
+      "inherits": "base",
+      "displayName": "TSan",
+      "description": "conan install . -of build/Tsan -s build_type=Debug --build=missing",
+      "binaryDir": "${sourceDir}/build/Tsan",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Tsan/Debug/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_OBJCXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread"
+      }
+    },
+    {
+      "name": "fuzz",
+      "inherits": "base",
+      "displayName": "libFuzzer (Homebrew LLVM, D-011)",
+      "description": "conan install . -of build/Fuzz -s build_type=Debug --build=missing; needs Homebrew llvm",
+      "binaryDir": "${sourceDir}/build/Fuzz",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
+        "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "CMAKE_OBJCXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Fuzz/Debug/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "TIDE_FUZZ": "ON",
+        "CMAKE_CXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "conan-debug", "configurePreset": "conan-debug", "jobs": 8 },
+    { "name": "conan-release", "configurePreset": "conan-release", "jobs": 8 },
+    { "name": "conan-asan", "configurePreset": "conan-asan", "jobs": 8 },
+    { "name": "conan-tsan", "configurePreset": "conan-tsan", "jobs": 8 },
+    { "name": "fuzz", "configurePreset": "fuzz", "jobs": 8 }
+  ],
+  "testPresets": [
+    {
+      "name": "conan-debug",
+      "configurePreset": "conan-debug",
+      "output": { "outputOnFailure": true },
+      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+    },
+    {
+      "name": "conan-release",
+      "configurePreset": "conan-release",
+      "output": { "outputOnFailure": true },
+      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+    },
+    {
+      "name": "conan-asan",
+      "configurePreset": "conan-asan",
+      "output": { "outputOnFailure": true },
+      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+    },
+    {
+      "name": "conan-tsan",
+      "configurePreset": "conan-tsan",
+      "output": { "outputOnFailure": true },
+      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+    }
+  ]
+}

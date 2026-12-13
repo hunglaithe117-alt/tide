@@ -1,0 +1,33 @@
+// 06 §1 — user notifications. Pure C++ interface; the UNUserNotificationCenter wrapping lives
+// in src/platform/mac/notification_bridge.mm and is replaced by a mock under headless tests.
+#pragma once
+
+#include <QObject>
+#include <QString>
+
+namespace tide::platform {
+
+struct PlatformNotification {
+    QString identifier;   // e.g., "feed-42-<epoch>" or "article-108"
+    QString title;        // e.g., "The Verge"
+    QString subtitle;     // optional
+    QString body;         // e.g., "3 new articles" or article title
+    QString deepLinkUrl;  // "tide://article/108" or "tide://feed/42"
+};
+
+class INotificationBridge : public QObject {
+    Q_OBJECT
+
+public:
+    ~INotificationBridge() override = default;
+
+    virtual void requestAuthorization() = 0;
+    virtual void deliver(const PlatformNotification& n) = 0;
+    virtual void removeDeliveredForFeed(qint64 feedId) = 0;
+
+signals:
+    void authorizationChanged(bool granted);
+    void notificationActivated(QString deepLinkUrl);
+};
+
+}  // namespace tide::platform
