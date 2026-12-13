@@ -51,8 +51,10 @@ public:
     // an edit here first.
     static std::shared_ptr<spdlog::logger> get(std::string_view name);
 
-    // Flushes and drops this module's references. Call sites that still hold a logger keep it
-    // (and its sinks) alive; the file is closed when the last reference goes away.
+    // Flushes and drops this module's references, then returns spdlog's default logger to a null
+    // sink, so no sink and no open file outlives this call. Call sites that still hold a logger
+    // keep it (and its sinks) alive; the file is closed when the last reference goes away. A
+    // later init() installs fresh sinks, so each record reaches the new file exactly once.
     static void shutdown();
 
     static LogLevel level();

@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include <spdlog/sinks/null_sink.h>
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_sinks.h>
 
@@ -165,6 +166,15 @@ void Logger::shutdown() {
     current.loggers.clear();
     current.sinks.clear();
     current.initialized = false;
+
+    // spdlog's registry keeps a reference to the default logger it was handed, so clearing the
+    // map above still leaves the `app` logger — and the rotating sink that owns the open file —
+    // alive. Dropping the registry first releases those references (the file handle with them);
+    // the null default then discards any record between shutdown() and the next init() instead
+    // of appending it to the file the next init() is about to replace.
+    spdlog::drop_all();
+    spdlog::set_default_logger(std::make_shared<spdlog::logger>(
+            "null", std::make_shared<spdlog::sinks::null_sink_mt>()));
 }
 
 LogLevel Logger::level() {

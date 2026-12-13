@@ -200,6 +200,10 @@ QFuture<MaintenanceReport> MaintenanceService::runOnce(MaintenanceOptions option
                    [state, options, backup, fetchLogSchedule](StorageContext& context) {
                        runSequence(state, options, context, *backup, *fetchLogSchedule);
                    });
+    // Only an in-flight run needs its future kept: the destructor's wait is about the queued
+    // command reaching into backup_ and fetchLogSchedule_, and a finished run can no longer do
+    // that. Pruning here keeps the vector bounded over the life of the process.
+    erase_if(runs_, [](const QFuture<MaintenanceReport>& run) { return run.isFinished(); });
     runs_.append(future);
     return future;
 }

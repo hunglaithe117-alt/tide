@@ -15,7 +15,7 @@ reference. Verdicts are per path; `reference` means **read, do not merge**.
 | `src/core/feed_parser.cpp` (336 L) | reference | libxml2 walker shape for RSS/Atom/JSON; replaced by T3.1–T3.2 against `04 §1`. No XXE/entity guards, no corpus tests. |
 | `src/core/feed_parser.h` (18 L) | reference | Same parser's interface; the real signature is frozen in T1.2/T3.1. |
 | `src/core/types.h` (47 L) | reference | Early `Feed`/`Article` fields; superseded verbatim by T1.2 from `02 §1` (which adds `hasTags`, `position`, `ExtractStatus`). |
-| `src/core/html_utils.cpp` (65 L) | discard | Uses `QTextDocument` + `QTextEdit` — Gui-only, banned off the UI thread (`01 §2`). Replaced by the `lexbor` sanitizer (T3.4). |
+| `src/core/html_utils.cpp` (65 L) | discard | Uses `QTextDocument` + `QTextEdit` — Gui-only, banned off the UI thread (`01 §2`). Replaced by the `lexbor` sanitizer (T3.3). |
 | `src/core/html_utils.h` (15 L) | discard | Same module. |
 | `src/storage/database.cpp` (355 L) | reference | Schema bootstrap and pragma ordering (auto_vacuum before tables) informed T0.3/T1.3, but it opens a second connection and has no migration runner, repository layer, or FTS5 triggers. |
 | `src/storage/database.h` (43 L) | reference | Same module's interface; replaced by `StorageEngine::submit(priority, fn)` (T1.4). |
@@ -33,8 +33,8 @@ reference. Verdicts are per path; `reference` means **read, do not merge**.
 | `docs/architecture.md`, `docs/feature-scope.md`, `docs/schema.sql` | superseded | The branch predates the design suite. `main` copies are the source of truth and the T0.1/T0.3 edits are applied there only. |
 | `.gitignore` | superseded | `main` already ignores `build/` and `.slim/deepwork/`. |
 
-That is all 26 paths on the branch: 12 `reference`/`discard` verdicts cover the prototype
-sources, 8 paths are already on `main`, 4 are documentation superseded by the suite.
+That is all 26 paths on the branch: 16 `reference`/`discard` verdicts cover the prototype
+sources, 6 paths are already on `main`, 4 are documentation superseded by the suite.
 
 ## What may be read during implementation
 

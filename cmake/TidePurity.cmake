@@ -68,7 +68,6 @@ function(tide_assert_link_purity target)
     # An alias is a real edge to its target both for the forbidden check and for its links
     # (Qt::Gui aliases Qt6::Gui). Resolve the chain and audit the resolved name too.
     set(_resolved "${_current}")
-    set(_aliased "")
     if(TARGET "${_resolved}")
       set(_depth 0)
       while(_depth LESS 16)
@@ -95,8 +94,8 @@ function(tide_assert_link_purity target)
     endif()
     list(APPEND _visited "${_current}")
 
-    if(_aliased)
-      # Only the real target carries INTERFACE_LINK_LIBRARIES.
+    if(NOT _resolved STREQUAL _current)
+      # Only the real target carries INTERFACE_LINK_LIBRARIES; the alias redirects the walk.
       if(NOT _resolved IN_LIST _visited)
         list(APPEND _pending "${_resolved}")
         list(APPEND _pending_kinds iface)
@@ -123,6 +122,11 @@ function(tide_assert_link_purity target)
           set(_edge_index 0)
           while(_edge_index LESS _edge_count)
             list(GET _edges ${_edge_index} _edge)
+            # A private framework link on a static library arrives as
+            # $<LINK_ONLY:-framework AppKit>; unwrap it before matching, or it slips past.
+            while(_edge MATCHES "^\\$<LINK_ONLY:(.*)>$")
+              set(_edge "${CMAKE_MATCH_1}")
+            endwhile()
             set(_framework_name "")
             if(_edge STREQUAL "-framework")
               math(EXPR _next "${_edge_index} + 1")

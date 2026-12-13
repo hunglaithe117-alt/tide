@@ -13,10 +13,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFuture>
+#include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QVector>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -173,6 +176,20 @@ void pumpFor(std::chrono::milliseconds duration) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     }
+}
+
+// Runs the calling thread's event loop until `done` holds: a queued backup signal is only
+// delivered while this thread is pumping.
+bool pumpUntil(const std::function<bool()>& done, int timeoutMs = 5000) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeoutMs};
+    while (!done()) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return false;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    return true;
 }
 
 bool pumpUntilDrained(StorageEngine& engine, int timeoutMs = 5000) {
@@ -367,6 +384,102 @@ TEST_CASE("test_backup_capacity_precheck_refuses_before_creating_a_file", "[back
     INFO(result.reason.toStdString());
     CHECK(result.reason.contains(QStringLiteral("disk space")));
     CHECK(backupFiles(options.directory).isEmpty());
+    engine.close();
+}
+
+TEST_CASE("test_backup_completed_signal_arrives_once_on_the_owning_thread", "[backup]") {
+    testApplication();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    StorageEngine engine(migratedDatabase(dir));
+    const auto started = engine.start();
+    INFO(startDetail(started));
+    REQUIRE(started == std::nullopt);
+
+    BackupOptions options;
+    options.directory = dir.filePath(QStringLiteral("backups"));
+    options.pagesPerStep = 64;
+    options.autoRetry = false;
+    BackupService backup(engine, options);
+
+    // The queued QMetaObject::invokeMethod in finishAttempt() is the UAF fix: the signal is
+    // posted to the service's own thread instead of emitted from the storage thread, and it is
+    // posted exactly once per attempt.
+    QThread* const ownerThread = QThread::currentThread();
+    QThread* emissionThread = nullptr;
+    QObject::connect(&backup, &BackupService::backupCompleted, &backup,
+                     [&emissionThread] { emissionThread = QThread::currentThread(); },
+                     Qt::DirectConnection);
+    QSignalSpy completedSpy(&backup, &BackupService::backupCompleted);
+    QSignalSpy failedSpy(&backup, &BackupService::backupFailed);
+    REQUIRE(completedSpy.isValid());
+    REQUIRE(failedSpy.isValid());
+
+    const QFuture<BackupResult> future = backup.backupNow(QStringLiteral("signaled"));
+    REQUIRE(waitFuture(future));
+    const BackupResult result = future.result();
+    INFO(result.reason.toStdString());
+    REQUIRE(result.ok);
+
+    REQUIRE(pumpUntil([&completedSpy] { return completedSpy.count() >= 1; }));
+    // A second post would land inside this window; "exactly one" is checked afterwards.
+    pumpFor(std::chrono::milliseconds{200});
+    REQUIRE(!completedSpy.isEmpty());
+    CHECK(completedSpy.count() == 1);
+    CHECK(completedSpy.at(0).at(0).toString() == result.path);
+    CHECK(failedSpy.count() == 0);
+
+    // A queued emission can only arrive on the owning thread, and the direct-connection probe
+    // proves it did: the receiver ran here, not on the storage thread.
+    CHECK(emissionThread == ownerThread);
+    CHECK(emissionThread == QThread::currentThread());
+    engine.close();
+}
+
+TEST_CASE("test_backup_failed_signal_carries_the_reason_once_on_the_owning_thread", "[backup]") {
+    testApplication();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    StorageEngine engine(migratedDatabase(dir));
+    const auto started = engine.start();
+    INFO(startDetail(started));
+    REQUIRE(started == std::nullopt);
+
+    BackupOptions options;
+    options.directory = dir.filePath(QStringLiteral("backups"));
+    // The capacity pre-check refuses before a file exists, so the attempt fails with a reason
+    // the signal has to carry.
+    options.reserveBytes = 1LL << 60;
+    options.autoRetry = false;
+    BackupService backup(engine, options);
+
+    QThread* const ownerThread = QThread::currentThread();
+    QThread* emissionThread = nullptr;
+    QObject::connect(&backup, &BackupService::backupFailed, &backup,
+                     [&emissionThread] { emissionThread = QThread::currentThread(); },
+                     Qt::DirectConnection);
+    QSignalSpy completedSpy(&backup, &BackupService::backupCompleted);
+    QSignalSpy failedSpy(&backup, &BackupService::backupFailed);
+    REQUIRE(completedSpy.isValid());
+    REQUIRE(failedSpy.isValid());
+
+    const QFuture<BackupResult> future = backup.backupNow(QStringLiteral("refused"));
+    REQUIRE(waitFuture(future));
+    const BackupResult result = future.result();
+    INFO(result.reason.toStdString());
+    REQUIRE_FALSE(result.ok);
+
+    REQUIRE(pumpUntil([&failedSpy] { return failedSpy.count() >= 1; }));
+    pumpFor(std::chrono::milliseconds{200});
+    REQUIRE(!failedSpy.isEmpty());
+    CHECK(failedSpy.count() == 1);
+    const QString reason = failedSpy.at(0).at(0).toString();
+    CHECK_FALSE(reason.isEmpty());
+    CHECK(reason == result.reason);
+    CHECK(completedSpy.count() == 0);
+
+    CHECK(emissionThread == ownerThread);
+    CHECK(emissionThread == QThread::currentThread());
     engine.close();
 }
 

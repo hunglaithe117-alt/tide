@@ -47,6 +47,10 @@ std::optional<StorageError> StorageEngine::start() {
     }
     if (!thread_) {
         thread_ = std::make_unique<StorageThread>(dbPath_);
+        for (auto& hook : pendingCancelHooks_) {
+            thread_->addCancelHook(std::move(hook));
+        }
+        pendingCancelHooks_.clear();
     }
     started_ = true;
     thread_->start();
@@ -63,7 +67,11 @@ bool StorageEngine::postAfter(StoragePriority priority, std::chrono::millisecond
 }
 
 void StorageEngine::addCancelHook(std::function<void()> hook) {
+    if (!hook) {
+        return;
+    }
     if (!thread_) {
+        pendingCancelHooks_.push_back(std::move(hook));
         return;
     }
     thread_->addCancelHook(std::move(hook));

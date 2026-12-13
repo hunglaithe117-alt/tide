@@ -87,6 +87,13 @@ signals:
     void backupCompleted(const QString& path);
     void backupFailed(const QString& reason);
 
+private slots:
+    // Invoked by name from the storage thread (`QMetaObject::invokeMethod`, queued). The name is
+    // the only thing that crosses the thread boundary: the results travel through
+    // BackupSharedState::pendingNotifications, read under the state mutex, so no record is ever
+    // copied inside a Qt event object whose internals ThreadSanitizer cannot observe.
+    void drainNotifications();
+
 private:
     StorageEngine& engine_;
     std::shared_ptr<BackupSharedState> state_;

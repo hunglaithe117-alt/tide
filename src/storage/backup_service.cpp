@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstring>
+#include <deque>
 #include <chrono>
 #include <utility>
 
@@ -98,7 +100,13 @@ struct BackupSharedState {
     QFuture<BackupResult> future;
     BackupResult lastResult;
     QVector<std::function<void(const BackupResult&)>> callbacks;
-    QPointer<BackupService> owner;
+    // Raw, not QPointer: only ever read and written under `mutex` above, and QPointer's
+    // non-atomic weak reference would itself be a cross-thread write on the storage thread.
+    BackupService* owner = nullptr;
+    // Results waiting for the owner's thread. Guarded by `mutex`; the queued call carries no
+    // payload, so every byte of BackupResult is published through a lock both threads take.
+    std::deque<BackupResult> pendingNotifications;
+    bool drainQueued = false;
     StorageEngine* engine = nullptr;
     BackupOptions options;
     QString stamp;
@@ -242,18 +250,17 @@ void completeAttempt(const std::shared_ptr<State>& state) {
         failAttempt(state, QStringLiteral("fsync of the snapshot '%1' failed").arg(tmpPath), true);
         return;
     }
-    // QFile::rename refuses an existing destination, unlike POSIX rename(2): an explicit stamp,
-    // or two attempts inside the same millisecond, would otherwise lose the new snapshot. The
-    // removal is part of publishing, so the directory fsync below covers it.
-    if (QFile::exists(finalPath) && !QFile::remove(finalPath)) {
+    // 02 §6.3 — the snapshot is published with one atomic replace. QFile::rename refuses an
+    // existing destination, and removing it first would delete the last good snapshot if the
+    // second step ever failed; rename(2) replaces it in a single directory operation, which the
+    // directory fsync below then makes durable.
+    const QByteArray source = QFile::encodeName(tmpPath);
+    const QByteArray destination = QFile::encodeName(finalPath);
+    if (::rename(source.constData(), destination.constData()) != 0) {
         failAttempt(state,
-                    QStringLiteral("cannot replace the existing snapshot '%1'").arg(finalPath),
+                    QStringLiteral("cannot publish the snapshot '%1': %2")
+                            .arg(finalPath, QString::fromLocal8Bit(std::strerror(errno))),
                     true);
-        return;
-    }
-    if (!QFile::rename(tmpPath, finalPath)) {
-        failAttempt(state,
-                    QStringLiteral("cannot publish the snapshot '%1'").arg(finalPath), true);
         return;
     }
     if (!fullFsync(finalPath)) {
@@ -273,51 +280,50 @@ void completeAttempt(const std::shared_ptr<State>& state) {
 }
 
 void finishAttempt(const std::shared_ptr<State>& state, const BackupResult& result, bool retry) {
-    // Runs on the storage thread: release the handles before the attempt is reported, so the
-    // source's read transaction is gone by the time the caller sees the result.
-    releaseResources(*state, !result.ok);
-
     QVector<std::function<void(const BackupResult&)>> callbacks;
+    std::unique_ptr<QPromise<BackupResult>> promise;
     bool retryDue = false;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
+        // The attempt check comes first and the handles are released inside the lock: the cancel
+        // hook runs finishAttempt() on the storage thread while a caller whose post was refused
+        // (engine closing) runs it on its own thread, and both would otherwise finish the same
+        // backup handle and the same temporary file.
         if (!state->inFlight) {
             return;
         }
         state->inFlight = false;
+        // Released before the future is completed, so the source's read transaction is gone by
+        // the time the caller sees the result.
+        releaseResources(*state, !result.ok);
         state->lastResult = result;
-        if (state->promise) {
-            state->promise->addResult(result);
-            state->promise->finish();
-            state->promise.reset();
-        }
+        promise = std::move(state->promise);
         callbacks = std::exchange(state->callbacks, {});
         // A retry is armed only while an owner exists. A retry that was already posted still runs
         // safely (it captures the state alone); it just must not start a fresh attempt chain whose
         // notification nobody can receive.
-        retryDue = retry && state->options.autoRetry && !state->owner.isNull();
+        retryDue = retry && state->options.autoRetry && state->owner != nullptr;
 
-        // The signal is posted rather than emitted: the service lives on the caller's thread and
-        // is a queued receiver. Holding the state mutex across the check and the post is what
-        // makes it safe — ~BackupService takes the same mutex to clear state->owner, so the
-        // receiver cannot be destroyed between the check and the post, and a call that is still
+        // The signal is posted rather than emitted: the service lives on the caller's thread.
+        // Only the method name crosses the boundary; the result waits in pendingNotifications and
+        // drainNotifications() reads it under this same mutex. Holding the lock across the check
+        // and the post is what makes the post safe — ~BackupService takes it to clear the owner,
+        // so the receiver cannot be destroyed between the check and the post, and a call still
         // queued when the object dies is discarded with it.
-        if (!state->owner.isNull()) {
-            const QPointer<BackupService> owner = state->owner;
-            QMetaObject::invokeMethod(
-                    owner.data(),
-                    [owner, result]() {
-                        if (owner.isNull()) {
-                            return;
-                        }
-                        if (result.ok) {
-                            owner->backupCompleted(result.path);
-                        } else {
-                            owner->backupFailed(result.reason);
-                        }
-                    },
-                    Qt::QueuedConnection);
+        if (state->owner != nullptr) {
+            state->pendingNotifications.push_back(result);
+            if (!state->drainQueued) {
+                state->drainQueued = true;
+                QMetaObject::invokeMethod(state->owner, "drainNotifications", Qt::QueuedConnection);
+            }
         }
+    }
+
+    // Completed outside the lock: a QtFuture::Launch::Sync continuation runs inside finish() and
+    // may call inFlight()/lastResult(), which take the same mutex.
+    if (promise) {
+        promise->addResult(result);
+        promise->finish();
     }
 
     if (result.ok) {
@@ -457,6 +463,31 @@ BackupService::~BackupService() {
     // mutex, so no notification can be posted to a receiver that is already being destroyed.
     std::lock_guard<std::mutex> lock(state_->mutex);
     state_->owner = nullptr;
+    state_->drainQueued = false;
+    state_->pendingNotifications.clear();
+}
+
+void BackupService::drainNotifications() {
+    std::deque<BackupResult> pending;
+    {
+        std::lock_guard<std::mutex> lock(state_->mutex);
+        pending.swap(state_->pendingNotifications);
+        state_->drainQueued = false;
+    }
+    // Constructed and checked on this thread only, so the guard costs no cross-thread refcount.
+    // A slot connected to the first signal is free to destroy the service; the records behind it
+    // then go nowhere instead of through a dangling pointer.
+    const QPointer<BackupService> guard(this);
+    for (const BackupResult& result : pending) {
+        if (guard.isNull()) {
+            return;
+        }
+        if (result.ok) {
+            emit backupCompleted(result.path);
+        } else {
+            emit backupFailed(result.reason);
+        }
+    }
 }
 
 QFuture<BackupResult> BackupService::backupNow(

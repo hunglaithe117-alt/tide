@@ -39,6 +39,8 @@ add_executable(tide_tests
   integration/test_backup.cpp
   # T1.7 — 01 §6 logging redaction (plus the source lint) and 01 §7 single-instance IPC.
   unit/test_log_redaction.cpp
+  # T1.7 verification e — the rotating sink's file set and the state shutdown() leaves.
+  unit/test_log_rotation.cpp
   integration/test_single_instance.cpp
   # T2.5 — the Q_OBJECT bridge meta-object code lives in tide_platform_iface, so a headless
   # TU can connect to IPowerAndActivityBridge::willSleep without linking tide_platform_mac.
@@ -47,9 +49,10 @@ add_executable(tide_tests
 tide_enable_warnings(tide_tests)
 # The redaction lint and the startup-order assertion read first-party sources.
 target_compile_definitions(tide_tests PRIVATE TIDE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-# The 01 §4.2/§6 sink cases launch the shipped executable in a sandboxed HOME; naming its path
-# here also makes tide_tests depend on tide_app being built.
+# The 01 §4.2/§6 sink cases launch the shipped executable in a sandboxed HOME. Naming the path
+# in a compile definition is not a build edge on its own (CMP0112), so the dependency is stated.
 target_compile_definitions(tide_tests PRIVATE TIDE_APP_PATH="$<TARGET_FILE:tide_app>")
+add_dependencies(tide_tests tide_app)
 # Qt6::Test supplies QSignalSpy for the storage-thread signal tests; it is a Core-only module,
 # so the headless purity gate below still holds.
 target_link_libraries(tide_tests PRIVATE tide_services Catch2::Catch2WithMain Qt6::Test)
@@ -86,6 +89,9 @@ endforeach()
 # socket naming and IPC round trip (01 §7).
 add_test(NAME log_redaction COMMAND $<TARGET_FILE:tide_tests> "[log_redaction]")
 set_tests_properties(log_redaction PROPERTIES LABELS "unit")
+# T1.7 verification e — 5 MB × 3 rotation and the re-init rule, through the real sinks.
+add_test(NAME log_rotation COMMAND $<TARGET_FILE:tide_tests> "[log_rotation]")
+set_tests_properties(log_rotation PROPERTIES LABELS "unit")
 add_test(NAME single_instance COMMAND $<TARGET_FILE:tide_tests> "[single_instance]")
 set_tests_properties(single_instance PROPERTIES LABELS "integration")
 

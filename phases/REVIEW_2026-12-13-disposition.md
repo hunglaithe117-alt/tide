@@ -5,9 +5,10 @@ changed and a test that fails without the change exists (the lanes reverted each
 re-ran its test). Two findings did not reproduce; they are marked as such rather than
 silently closed.
 
-Baseline after remediation: `ctest --preset conan-debug` **31/31**, `ctest --preset
-conan-tsan` **31/31** with no ThreadSanitizer reports, 0 warnings, bundle gate OK, `run_smoke`
-OK, pin 12/12 (`449ccb0b30fc30169d4563a29023215e00200bae010848ef5a0d942104d343c8`), schema PASS.
+Baseline after remediation: `ctest --preset conan-debug` **32/32**, `ctest --preset
+conan-tsan` **32/32** with zero ThreadSanitizer reports, 0 warnings, bundle gate OK,
+`run_smoke` OK, pin 12/12 (`449ccb0b30fc30169d4563a29023215e00200bae010848ef5a0d942104d343c8`),
+schema PASS. The follow-up review's own findings are in the second-round section at the end.
 
 ## Critical
 
@@ -69,8 +70,52 @@ OK, pin 12/12 (`449ccb0b30fc30169d4563a29023215e00200bae010848ef5a0d942104d343c8
 
 ## Known issues carried forward
 
-- `fuzz` preset and the sanitizer presets are config-only here: ASan/TSan builds are not
-  installed for this tree, and Homebrew LLVM is absent (phase 8).
+- The `fuzz` preset and the ASan preset are config-only here: Homebrew LLVM is absent (D-011,
+  phase 8). TSan *is* built and run on every gate (`conan-tsan`, 32/32, zero reports); the
+  earlier wording of this bullet wrongly lumped it in with the unrun presets.
 - `staggerNextFetch`'s comment says a non-positive `batch` means "all due now", the code uses
   batch size 1. Semantics unchanged; decide when `FetchScheduler` (T2.5) consumes it.
 - `08 §4` test 8 remains nominal until workers exist (T2.5/T8), as recorded in D-015.
+
+## Follow-up review, 2026-12-13 (second round)
+
+A second review checked `2f0db83`, the uncommitted leftovers, and the open TSan abort. Its
+central correction was right and changed the diagnosis: the aborts were **not** a reference
+capture. `finishAttempt()` already took `result` by value; the race TSan reported was the
+queued callable itself — QtCore ships uninstrumented, so a payload copied into a
+`QCallableObject` and read on the receiver's thread has no observed happens-before edge. The
+repair keeps every byte of `BackupResult` behind the state `std::mutex` and posts only a method
+name.
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | TSan abort: payload crossing a queued `invokeMethod` | **Fixed.** `BackupSharedState::pendingNotifications` + `drainQueued`, a private slot `drainNotifications()` invoked by name, and a raw owner pointer read under the mutex. `ctest --preset conan-tsan` 32/32, zero reports (was 30/32 with 9 warnings). |
+| 2 | `releaseResources()` ran before the `inFlight` check, outside the mutex | **Fixed.** The attempt check comes first and the handles are released inside the lock, so the cancel hook and a refused-post caller cannot finish the same handle twice. |
+| 3 | `promise->finish()` under the state mutex deadlocked a `Sync` continuation | **Fixed.** The promise is moved out and completed after the lock; a continuation may now call `inFlight()`/`lastResult()`. |
+| 4 | Snapshot publish was `QFile::remove` + `QFile::rename`, not atomic | **Fixed.** One POSIX `::rename()`, which replaces the destination atomically; `02 §6.3` wording now matches the code. |
+| 5 | `dryRun()` summed raw totals for the global cap | **Fixed.** Surviving rows = `total - perFeedCandidates`, matching `run()`'s post-per-feed count. Test `test_retention_dry_run_global_count_counts_rows_the_per_feed_pass_leaves`. |
+| 6 | `Logger::shutdown()` left `"app"` (and its open file) in spdlog's registry | **Fixed.** `spdlog::drop_all()` before installing the null default; test asserts `spdlog::get("app") == nullptr` after shutdown. |
+| 7 | Five orphaned `src/storage/*.cpp` duplicates (one stale) | **Deleted** (`article_repository`, `ingest`, `retention_service`, `tag_repository`, `transaction`). Only the `repositories/` and `services/` copies are in the build. |
+| 8 | `TidePurity.cmake`: dead alias branch; `$<LINK_ONLY:-framework AppKit>` slid past | **Fixed.** The walk redirects to the resolved target whenever the name changed, and each edge is unwrapped before the framework match. `tide_platform_mac` is now forbidden in every Gui-free audit. |
+| 9 | `tide_tests` had no build edge on `tide_app` | **Fixed.** `add_dependencies(tide_tests tide_app)` (a `TARGET_FILE` in a compile definition is not an edge, CMP0112). |
+| 10 | `fuzz` preset missing `CMAKE_OBJCXX_FLAGS` and `-fno-sanitize-recover=all` | **Fixed**, config-only (still unrun, D-011). |
+| 11 | `articleDuplicateHash()` folded the title's case before NFKC | **Fixed.** NFKC → lowercase, same order as the body. Test pins `"Apple Silicon™"` == `"apple siliconTM"`. |
+| 12 | `SingleInstanceGuard` forwarded with one `waitForBytesWritten`, read unbounded | **Fixed.** The write loops until empty or timeout; `readyRead` reads only what the limit still allows. |
+| 13 | `MaintenanceService::runs_` grew without bound | **Fixed.** Finished runs are pruned before each append; the destructor then waits only on genuinely in-flight runs. The wait itself stays — it is what keeps `backup_`/`fetchLogSchedule_` alive. |
+| 14 | `addCancelHook()` before `start()` was silently dropped | **Fixed.** The engine queues hooks and installs them when it creates the thread. Test `test_cancel_hook_registered_before_start_still_runs_at_close`. |
+| 15 | `collapseDuplicates` rejection had no test | **Fixed.** `test_queries_reject_collapse_duplicates_including_search_scope` (guards the ordering ahead of the Search branch). |
+| 16 | `00-scaffold-reference.md`: 12/8/4 sums to 24, not 26; sanitizer cited as `T3.4` | **Fixed** to 16/6/4 and `T3.3`, matching the table and `phase-3/tasks/T3.3-html-sanitizer.md`. |
+| 17 | `build/probe/` present again | Removed. |
+
+Both disputed claims are now settled the same way: `INSERT OR IGNORE` does not swallow
+foreign-key violations (the review retracted it), and the scaffold doc's counts were genuinely
+wrong (the earlier disposition misread the line as a different one — the review is right here).
+
+Not addressed, deliberately:
+
+- `Logger::init()`/`shutdown()` racing a live `StorageEngine`'s `spdlog::warn` calls. Recording
+  a warning from the storage thread reads `default_logger_raw()` without a lock; today the two
+  cannot overlap (main calls `shutdown()` after `run()` returns), and the fix belongs with the
+  phase-4 `AppController` lifetime, not here.
+- The 120 s worst-case wait in `~MaintenanceService()` when it is destroyed before `close()`.
+  Pruning bounds the vector; the wait itself is the lifetime guarantee.

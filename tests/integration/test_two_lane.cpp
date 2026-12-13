@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QFuture>
+#include <QObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QVector>
@@ -71,6 +72,16 @@ bool pumpUntil(const std::function<bool()>& done, int timeoutMs = 10000) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     return true;
+}
+
+// Delivers whatever is already posted to this thread for a fixed window: the observation window
+// for "something must not arrive" assertions.
+void pumpFor(std::chrono::milliseconds duration) {
+    const auto deadline = std::chrono::steady_clock::now() + duration;
+    while (std::chrono::steady_clock::now() < deadline) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
 }
 
 // Parks the storage thread inside a command so the caller can queue work behind a known
@@ -336,6 +347,64 @@ TEST_CASE("test_two_lane_future_completes_after_the_deltas_are_emitted", "[two_l
     // the emitted articlesInserted (QSignalSpy is a direct connection).
     CHECK(insertedAtFinish.load() >= 1);
     CHECK(insertedSpy.count() >= 1);
+
+    engine.close();
+}
+
+TEST_CASE("test_two_lane_then_continuation_with_a_destroyed_receiver_never_runs", "[two_lane]") {
+    testApplication();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    StorageEngine engine(dir.filePath(QStringLiteral("tide.db")));
+    const auto started = engine.start();
+    INFO(startDetail(started));
+    REQUIRE(started == std::nullopt);
+
+    // Phase 4's UI attaches its run-after-this-command callbacks with QFuture::then(receiver,
+    // ...), and relies on QFuture's documented contract: a continuation whose context object is
+    // destroyed before the future finishes is never invoked. Both attachments below happen from
+    // the receiver's thread (this one) while the storage thread is parked inside the command,
+    // which is also the shape T1.4 reviewed — attaching from another thread races Qt's own
+    // continuation bookkeeping, and TSan flagged exactly that in T1.4.
+    auto gate = std::make_shared<Gate>();
+    QFuture<int> future = engine.submit(StoragePriority::Interactive, [gate](StorageContext&) {
+        gate->enter();
+        gate->wait();
+        return 1;
+    });
+    REQUIRE(waitFor([&gate] { return gate->entered(); }));
+    REQUIRE_FALSE(future.isFinished());
+
+    std::atomic<int> deadCalls{0};
+    auto* receiver = new QObject();
+    future.then(receiver, [&deadCalls](int) { deadCalls.fetch_add(1); });
+    delete receiver;
+
+    gate->open();
+    REQUIRE(waitFor([&future] { return future.isFinished(); }));
+    // Whatever the destroyed receiver's continuation could still have posted to this thread is
+    // delivered inside this window; running here would also reach a dead lambda's captures.
+    pumpFor(std::chrono::milliseconds{200});
+    CHECK(deadCalls.load() == 0);
+
+    // Control: the same attachment with a receiver that outlives the command does run, so the
+    // assertion above is about the destroyed context and not about `then` being ignored.
+    std::atomic<int> liveCalls{0};
+    auto liveGate = std::make_shared<Gate>();
+    QFuture<int> liveFuture =
+            engine.submit(StoragePriority::Interactive, [liveGate](StorageContext&) {
+                liveGate->enter();
+                liveGate->wait();
+                return 2;
+            });
+    REQUIRE(waitFor([&liveGate] { return liveGate->entered(); }));
+
+    QObject liveReceiver;
+    liveFuture.then(&liveReceiver, [&liveCalls](int) { liveCalls.fetch_add(1); });
+    liveGate->open();
+    REQUIRE(waitFor([&liveFuture] { return liveFuture.isFinished(); }));
+    REQUIRE(pumpUntil([&liveCalls] { return liveCalls.load() != 0; }, 5000));
+    CHECK(liveCalls.load() == 1);
 
     engine.close();
 }

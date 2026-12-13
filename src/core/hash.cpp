@@ -63,9 +63,11 @@ QString stripTokenEdgePunctuation(const QString& text) {
 }  // namespace
 
 QString articleDuplicateHash(const QString& title, const QString& plainText) {
-    // Step 1: lowercase, NFKC, collapse whitespace, strip edge punctuation.
+    // Step 1: NFKC, lowercase, collapse whitespace, strip edge punctuation. Composition runs
+    // before the case fold for the same reason it runs before the body prefix is cut: NFKC maps
+    // "™" to "TM", so folding first would leave "TM" and "tm" as two spellings of one title.
     const QString normalisedTitle = stripTokenEdgePunctuation(
-        collapseWhitespace(title.toLower().normalized(QString::NormalizationForm_KC)));
+        collapseWhitespace(title.normalized(QString::NormalizationForm_KC).toLower()));
 
     // Step 2: the same treatment for the first 512 characters of the body, minus the
     // punctuation rule — body punctuation carries meaning (code, numbers) and is kept.

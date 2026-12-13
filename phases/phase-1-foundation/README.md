@@ -10,6 +10,7 @@ plan_revision_approved: 2
 approved_by: hunglai
 approved_at: 2026-12-13
 exit_criteria_met: true
+closed_at: 2026-12-13
 ---
 
 # Phase 1 — Foundation (target graph, storage, logging, lifecycle)
@@ -122,3 +123,25 @@ from a released version exists yet, so rollback = delete the dev data directory
 
 Gate: do the eight storage tests pass with quoted output, and is the `submit()` contract the
 one you want every later phase to use? See [USER_FEEDBACK.md](../USER_FEEDBACK.md).
+
+## Closure
+
+Phase 1 is closed on the settled tree. Everything below ran after the last edit, not before:
+
+| Gate | Result |
+|---|---|
+| `cmake --preset conan-debug` → build → `ctest` | configure 0, build 0 warnings, **32/32** |
+| `cmake --preset conan-tsan` → build → `ctest` | configure 0, build 0 warnings, **32/32**, zero ThreadSanitizer reports |
+| `bash scripts/verify_bundle.sh build/Debug/Tide.app` | `OK` |
+| `bash tests/run_smoke.sh …` | exit 0, one JSON line, identical second run |
+| `bash scripts/verify_schema.sh` | `PASS` |
+| `phases/source/SHA256SUMS` | 12/12, `449ccb0b30fc30169d4563a29023215e00200bae010848ef5a0d942104d343c8` |
+
+Two external review rounds were dispositioned before closure
+([record](../REVIEW_2026-12-13-disposition.md), decisions D-016 and D-017). The TSan gate is
+what kept this phase open: a cross-thread notification payload was aborting `unit` and
+`backup`. Debug green while TSan aborts is not a pass, and the repair is recorded in D-017.
+
+Carried forward, unchanged from D-015/D-017: the `fuzz` and ASan presets are config-only
+(Homebrew LLVM absent, D-011); `08 §4` test 8 is nominal until workers exist (T2.5/T8);
+`staggerNextFetch`'s non-positive-batch semantics are decided when `FetchScheduler` consumes it.

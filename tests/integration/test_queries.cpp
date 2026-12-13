@@ -285,3 +285,22 @@ TEST_CASE("test_queries_builder_binds_every_value_and_interpolates_no_text", "[q
     CHECK(!prepared.sql.contains(QStringLiteral("DROP TABLE")));
     CHECK(prepared.binds.value(0).toString().contains(QStringLiteral("DROP TABLE")));
 }
+
+TEST_CASE("test_queries_reject_collapse_duplicates_including_search_scope", "[queries]") {
+    // 05 §3.2 — duplicate collapse is the article model's window function, not a page query.
+    // The rejection has to come before the Search branch: a search page that silently ignored
+    // the flag would show the duplicates the user asked to hide.
+    for (const tide::Scope& scope :
+         {tide::Scope::all(), tide::Scope::search(QStringLiteral("tide"))}) {
+        ArticleQuery query;
+        query.scope = scope;
+        query.sort = scope.kind == tide::Scope::Kind::Search ? tide::SortOrder::RelevanceAsc
+                                                            : tide::SortOrder::PublishedDesc;
+        query.collapseDuplicates = true;
+        PreparedQuery prepared;
+        const auto failure = buildPageQuery(query, PageFilter{}, &prepared);
+        INFO(static_cast<int>(scope.kind));
+        REQUIRE(failure.has_value());
+        CHECK(failure->message.contains(QStringLiteral("collapseDuplicates")));
+    }
+}

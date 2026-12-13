@@ -321,25 +321,27 @@ QFuture<RetentionPreview> RetentionService::dryRun(RetentionPolicy policy) {
             preview.error = failure->message;
             return preview;
         }
+        qint64 survivingRows = 0;
+        qint64 protectedRows = 0;
         for (const RetentionFeedCounts& feed : counts) {
             const auto override = overrides.constFind(feed.feedId);
             const int limit = override != overrides.constEnd() && override.value().has_value()
                                       ? override.value().value()
                                       : policy.perFeedDefault;
-            preview.feeds.append(RetentionCandidate{feed.feedId, candidatesFor(feed, limit)});
+            const int candidates = candidatesFor(feed, limit);
+            preview.feeds.append(RetentionCandidate{feed.feedId, candidates});
+            // run() prunes per feed first and queries again for the global pass, so the global
+            // cap only sees the rows the per-feed pass left behind. Summing raw totals here
+            // would count the per-feed candidates twice and promise a larger number than the
+            // run then deletes (02 §6.1).
+            survivingRows += std::max<qint64>(0, feed.totalRows - candidates);
+            protectedRows += feed.protectedRows;
         }
         // The per-feed preview alone would hide the global cap, which is the second thing the
         // preferences "what will be pruned" panel has to show (02 §6.1).
-        if (policy.globalMax > 0) {
-            qint64 total = 0;
-            qint64 protectedRows = 0;
-            for (const RetentionFeedCounts& feed : counts) {
-                total += feed.totalRows;
-                protectedRows += feed.protectedRows;
-            }
-            if (total > policy.globalMax && protectedRows <= policy.globalMax) {
-                preview.globalCandidateCount = static_cast<int>(total - policy.globalMax);
-            }
+        if (policy.globalMax > 0 && survivingRows > policy.globalMax &&
+            protectedRows <= policy.globalMax) {
+            preview.globalCandidateCount = static_cast<int>(survivingRows - policy.globalMax);
         }
         return preview;
     });

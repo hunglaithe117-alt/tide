@@ -592,3 +592,33 @@ TEST_CASE("test_retention_dry_run_reports_the_global_cap_as_well", "[retention]"
     CHECK(countFeed(engine, first) + countFeed(engine, second) == 8);
     engine.close();
 }
+
+TEST_CASE("test_retention_dry_run_global_count_counts_rows_the_per_feed_pass_leaves",
+          "[retention]") {
+    // run() prunes per feed and then re-counts for the global cap. A preview that summed the raw
+    // totals would report 6 here (10 rows against a cap of 4) while the run deletes nothing more:
+    // 2 rows survive per feed, exactly the cap.
+    testApplication();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    StorageEngine engine(migratedDatabase(dir));
+    const auto started = engine.start();
+    INFO(startDetail(started));
+    REQUIRE(started == std::nullopt);
+
+    const qint64 first = createFeed(engine, QStringLiteral("k1"));
+    const qint64 second = createFeed(engine, QStringLiteral("k2"));
+    createArticles(engine, first, rows(5, kNow - kDay, std::nullopt));
+    createArticles(engine, second, rows(5, kNow - kDay, std::nullopt));
+
+    RetentionService service(engine);
+    const QFuture<RetentionPreview> future = service.dryRun(policy(2, 4));
+    REQUIRE(waitFuture(future));
+    const RetentionPreview preview = future.result();
+    CHECK(preview.error.isEmpty());
+    REQUIRE(preview.feeds.size() == 2);
+    CHECK(preview.feeds.at(0).candidateCount == 3);
+    CHECK(preview.feeds.at(1).candidateCount == 3);
+    CHECK(preview.globalCandidateCount == 0);
+    engine.close();
+}

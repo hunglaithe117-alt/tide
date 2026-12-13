@@ -257,3 +257,30 @@ Contract changes that came out of the fixes, all reflected in the pinned spec:
 Validation after remediation: `ctest --preset conan-debug` 31/31, `ctest --preset conan-tsan`
 31/31 (no reports), 0 warnings, bundle gate OK, `run_smoke` OK, pin 12/12,
 `449ccb0b30fc30169d4563a29023215e00200bae010848ef5a0d942104d343c8`.
+
+## D-017 — Follow-up review remediation, phase 1 · accepted 2026-12-13
+
+The second review's corrections are applied; the item list and per-item evidence live in
+[`REVIEW_2026-12-13-disposition.md`](REVIEW_2026-12-13-disposition.md) under "Follow-up review".
+
+Decisions that outlive the fixes:
+
+- **Cross-thread notification payloads do not travel inside Qt objects.** QtCore is not built
+  with ThreadSanitizer, so a value copied into a `QCallableObject` on one thread and read on the
+  other has no happens-before edge TSan can see. Results are published through
+  `BackupSharedState` under its `std::mutex`, and the queued call carries only a method name.
+  Every later service that signals across threads follows the same shape.
+- **Publishing a snapshot is one `rename(2)`.** `QFile::rename` refuses an existing destination,
+  and a remove-then-rename sequence can lose both files. Directory and file fsync still follow.
+- **State fields shared by the storage thread and a caller thread are read and written under the
+  state mutex**, including the sqlite handles released at the end of an attempt.
+- **The Gui-free link audit forbids `tide_platform_mac`** as well as the Qt modules and
+  frameworks, and unwraps `$<LINK_ONLY:...>` before matching framework flags.
+- **`StorageEngine::addCancelHook()` accepts hooks before `start()`** and installs them when the
+  thread exists, so a service constructed first cannot lose its shutdown hook.
+
+Validation at acceptance: `ctest --preset conan-debug` 32/32, `ctest --preset conan-tsan` 32/32
+with zero ThreadSanitizer reports, 0 warnings, bundle gate OK, `run_smoke` OK, schema PASS,
+pin 12/12. The five test-bearing fixes were falsified by reverting them and watching their test
+fail; the TSan repair is evidenced by the run that aborted before it (30/32, 9 warnings) and the
+run that is clean after (32/32, 0 warnings).

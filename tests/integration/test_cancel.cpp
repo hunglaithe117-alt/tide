@@ -160,3 +160,20 @@ TEST_CASE("test_cancel_submit_after_close_never_runs_its_continuation", "[cancel
     CHECK(ran->load() == 0);
     CHECK(continuations->load() == 0);
 }
+
+TEST_CASE("test_cancel_hook_registered_before_start_still_runs_at_close", "[cancel]") {
+    // 02 §4.1 — the hook is what finishes an in-flight backup's handle before the truncating
+    // checkpoint. A service constructed before start() must not lose it: dropping it there would
+    // leave the backup's read transaction open and hang the owner's teardown wait.
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    StorageEngine engine(dir.filePath(QStringLiteral("tide.db")));
+    std::atomic<bool> ran{false};
+    engine.addCancelHook([&ran] { ran.store(true); });
+
+    const auto started = engine.start();
+    INFO(startDetail(started));
+    engine.close();
+
+    CHECK(ran.load());
+}

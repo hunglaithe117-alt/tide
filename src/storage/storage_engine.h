@@ -17,6 +17,7 @@
 #include <chrono>
 #include <exception>
 #include <functional>
+#include <vector>
 #include <memory>
 #include <optional>
 #include <type_traits>
@@ -145,6 +146,9 @@ private:
     std::unique_ptr<StorageThread> thread_;
     std::optional<StorageError> startupError_;
     bool started_ = false;
+    // Hooks registered before start() creates the thread. Draining them at start() is what keeps
+    // a service constructed first from losing its shutdown hook (02 §4.1).
+    std::vector<std::function<void()>> pendingCancelHooks_;
 };
 
 }  // namespace tide::storage

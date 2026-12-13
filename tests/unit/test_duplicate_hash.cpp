@@ -95,3 +95,14 @@ TEST_CASE("test_article_duplicate_hash_hashes_empty_inputs", "[duplicate_hash]")
     REQUIRE(digest.size() == 64);
     REQUIRE(isLowercaseHex(digest));
 }
+
+TEST_CASE("test_article_duplicate_hash_composes_the_title_before_folding_case",
+          "[duplicate_hash]") {
+    // 02 §2.2 step 1 — NFKC turns "\u2122" into "TM". Folding the case first leaves "TM" behind
+    // for composition to produce, so "…™" and "…TM" hash apart; composition first, then the fold.
+    const QString body = QStringLiteral("<p>Same body</p>");
+    REQUIRE(QStringLiteral("\u2122").normalized(QString::NormalizationForm_KC)
+            == QStringLiteral("TM"));
+    REQUIRE(articleDuplicateHash(QStringLiteral("Apple Silicon\u2122"), body)
+            == articleDuplicateHash(QStringLiteral("apple siliconTM"), body));
+}

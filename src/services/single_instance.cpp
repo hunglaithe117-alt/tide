@@ -174,11 +174,16 @@ bool SingleInstanceGuard::forward(const QString& argument) const {
         log->warn("single-instance: writing the launch argument failed");
         return false;
     }
-    // write() only fills Qt's buffer. A peer that closes early leaves bytes behind, and
-    // waitForBytesWritten() alone reports success for a partial write, so both are checked
-    // before this counts as a delivered hand-off (01 §7).
-    const bool flushed =
-        socket.waitForBytesWritten(kForwardTimeoutMs) && socket.bytesToWrite() == 0;
+    // write() only fills Qt's buffer. A peer that closes early leaves bytes behind, and a single
+    // waitForBytesWritten() reports success for a partial write, so the buffer is drained until
+    // it is empty or a wait times out before this counts as a delivered hand-off (01 §7).
+    bool flushed = true;
+    while (socket.bytesToWrite() > 0) {
+        if (!socket.waitForBytesWritten(kForwardTimeoutMs)) {
+            flushed = false;
+            break;
+        }
+    }
     if (!flushed) {
         log->warn("single-instance: the launch argument was not fully written within {} ms",
                   kForwardTimeoutMs);
@@ -214,10 +219,16 @@ void SingleInstanceGuard::acceptPendingConnections() {
         auto incoming = std::make_shared<Incoming>();
         QObject::connect(socket, &QLocalSocket::readyRead, socket,
                          [this, socket, incoming] {
-                             incoming->buffer.append(socket->readAll());
                              if (incoming->delivered) return;
                              // 01 §7 — one bounded line per connection: a peer that never
-                             // terminates its line must not grow this buffer without bound.
+                             // terminates its line must not grow this buffer without bound, and
+                             // a peer that writes everything at once must not be drained into it
+                             // before the limit is checked.
+                             const qsizetype room =
+                                 kMaxInvocationBytes + 1 - incoming->buffer.size();
+                             if (room > 0) {
+                                 incoming->buffer.append(socket->read(room));
+                             }
                              const qsizetype newline = incoming->buffer.indexOf('\n');
                              const qsizetype received =
                                  newline < 0 ? incoming->buffer.size() : newline;

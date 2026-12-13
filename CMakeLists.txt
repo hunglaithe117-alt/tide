@@ -144,7 +144,6 @@ target_link_libraries(tide_net PUBLIC tide_core Qt6::Network)
 
 # --- tide_services: domain workflows. Never Gui, never Widgets (D-004). ---------------------
 add_library(tide_services STATIC
-  src/services/services_anchor.cpp
   # T1.5 — live settings over SettingRepository + SettingsSchema (05 §7.2). Qt6::Core only.
   src/services/settings_store.cpp
   src/services/settings_store.h
@@ -180,13 +179,13 @@ tide_configure_macos_bundle(tide_app)
 
 # Configure-time half of the purity gate: the shipped graph cannot reform the edges below.
 tide_assert_link_purity(tide_core
-  FORBIDDEN Qt6::Gui Qt6::Widgets Qt6::Network SQLite::SQLite3)
+  FORBIDDEN Qt6::Gui Qt6::Widgets Qt6::Network SQLite::SQLite3 tide_platform_mac)
 tide_assert_link_purity(tide_storage
-  FORBIDDEN Qt6::Gui Qt6::Widgets Qt6::Network)
+  FORBIDDEN Qt6::Gui Qt6::Widgets Qt6::Network tide_platform_mac)
 tide_assert_link_purity(tide_net
-  FORBIDDEN Qt6::Gui Qt6::Widgets SQLite::SQLite3)
+  FORBIDDEN Qt6::Gui Qt6::Widgets SQLite::SQLite3 tide_platform_mac)
 tide_assert_link_purity(tide_platform_iface
-  FORBIDDEN Qt6::Gui Qt6::Widgets Qt6::Network SQLite::SQLite3)
+  FORBIDDEN Qt6::Gui Qt6::Widgets Qt6::Network SQLite::SQLite3 tide_platform_mac)
 tide_assert_link_purity(tide_services
   FORBIDDEN Qt6::Gui Qt6::Widgets SQLite::SQLite3 tide_platform_mac)
 # The UI may link Gui/Widgets but never the database: rows reach it through repositories.
