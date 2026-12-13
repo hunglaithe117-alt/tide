@@ -1,0 +1,60 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "conan install (Release)",
+      "type": "shell",
+      "command": "conan install . -of build -s build_type=Release --build=missing",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "cmake configure (Release)",
+      "type": "shell",
+      "command": "cmake --preset conan-release",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$cmake"],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "build (Release)",
+      "type": "shell",
+      "command": "cmake --build --preset conan-release",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "test (Release)",
+      "type": "shell",
+      "command": "ctest --preset conan-release",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "smoke run (offscreen)",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/Release/tide_app.app/Contents/MacOS/tide_app --smoke",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": { "QT_QPA_PLATFORM": "offscreen" }
+      },
+      "dependsOn": ["build (Release)"],
+      "problemMatcher": []
+    },
+    {
+      "label": "bootstrap (Release)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "conan install (Release)",
+        "cmake configure (Release)",
+        "build (Release)"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

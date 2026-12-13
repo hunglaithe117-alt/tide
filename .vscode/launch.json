@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Tide (debug)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/Release/tide_app.app/Contents/MacOS/tide_app",
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "build (Release)",
+      "initCommands": ["platform shell echo debugger attached"],
+      "env": {
+        "QT_LOGGING_RULES": "qt.qpa.*=false"
+      }
+    },
+    {
+      "name": "Tide (smoke, offscreen)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/Release/tide_app.app/Contents/MacOS/tide_app",
+      "args": ["--smoke"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "build (Release)",
+      "env": {
+        "QT_QPA_PLATFORM": "offscreen"
+      }
+    }
+  ]
+}

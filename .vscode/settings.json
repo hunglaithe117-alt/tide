@@ -1,0 +1,47 @@
+{
+  "cmake.useCMakePresets": "always",
+  "cmake.configureOnOpen": true,
+  "cmake.exportCompileCommandsFile": true,
+  "cmake.buildDirectory": "${workspaceFolder}/build/Release",
+
+  "C_Cpp.intelliSenseEngine": "disabled",
+  "C_Cpp.default.cppStandard": "c++20",
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/build/Release/compile_commands.json",
+
+  "clangd.arguments": [
+    "--compile-commands-dir=${workspaceFolder}/build/Release",
+    "--background-index",
+    "--header-insertion=never",
+    "--query-driver=/usr/bin/clang++"
+  ],
+
+  "files.associations": {
+    "*.mm": "objective-cpp",
+    "*.qrc": "xml",
+    "conanfile.py": "python",
+    "CMakeLists.txt": "cmake"
+  },
+  "files.exclude": {
+    "**/.slim": true,
+    "**/.cache": true,
+    "**/build": true
+  },
+  "search.exclude": {
+    "**/.slim": true,
+    "**/build": true
+  },
+  "files.watcherExclude": {
+    "**/build/**": true,
+    "**/.slim/**": true
+  },
+
+  "editor.formatOnSave": true,
+  "editor.rulers": [100],
+  "C_Cpp.clang_format_style": "file",
+  "[cpp]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
+  "[c]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
+
+  "cmake.configureArgs": [],
+  "cmake.buildArgs": ["--verbose"],
+  "cmake.ctestArgs": ["--output-on-failure"]
+}
