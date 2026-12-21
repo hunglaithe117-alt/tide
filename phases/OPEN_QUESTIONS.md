@@ -34,3 +34,4 @@ None.
 |---|---|---|---|
 | 2026-12-13 | `plan_revision: 1` created from uncommitted `docs/` tree | all | baseline pin, `source/SHA256SUMS` |
 | 2026-12-13 | `plan_revision: 2` post-audit hardening across phases 0–8 | `D-007`, `D-009.2`, `D-010`, `D-011`, `D-012` (applied in T0.1/T0.3) | split `T4.5`/`T5.6`/`T6.6`/`T7.4`; restored `power_bridge.mm`/`keychain_bridge.mm`/dialogs/repos; fixed lanes, `sync_dirty`, `EXPLAIN`, FTS5 negation, LLVM fuzzing, DMG notarization |
+| 2026-12-21 | D-018: Homebrew Qt + C++17 baseline | `01 §3.2`, `architecture.md` ADR-007, `feature-scope.md`, `design/README.md` (C++17 wording) | single Qt source (`/opt/homebrew/opt/qt`); `phases/source` re-pinned (`e66b20ed…`) |

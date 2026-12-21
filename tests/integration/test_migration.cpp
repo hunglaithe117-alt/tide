@@ -6,11 +6,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
+#include <QSpan>
 #include <QTemporaryDir>
 
 #include <array>
 #include <optional>
-#include <span>
 #include <string>
 
 #include "storage/database.h"
@@ -55,7 +55,7 @@ int schemaVersionOf(Database& db) {
 // Deliberately taken during static initialization, before main() and before any Database::open():
 // this is the order in which a process that asks for the migrations first would see the table.
 // The generated qrc initializer is in a static library, so it has not run yet at this point.
-const std::span<const tide::storage::Migration> kStartupMigrations =
+const QSpan<const tide::storage::Migration> kStartupMigrations =
         tide::storage::defaultMigrations();
 
 TEST_CASE("test_migration_table_is_usable_before_any_database_open", "[migration]") {

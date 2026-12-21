@@ -284,3 +284,27 @@ with zero ThreadSanitizer reports, 0 warnings, bundle gate OK, `run_smoke` OK, s
 pin 12/12. The five test-bearing fixes were falsified by reverting them and watching their test
 fail; the TSan repair is evidenced by the run that aborted before it (30/32, 9 warnings) and the
 run that is clean after (32/32, 0 warnings).
+
+## D-018 — Homebrew Qt is the single Qt source; C++17 baseline · accepted 2026-12-21 (user)
+
+The user asked to keep one Qt install, managed through Homebrew, and the C++20 → C++17 default
+from the 2026-12-15 `cpp17-default` pass is folded into the pinned docs at the same time.
+
+- `CMakePresets.json` sets `TIDE_QT_PREFIX=/opt/homebrew/opt/qt` (Homebrew `qt 6.12.1`);
+  `cmake/TideQtPrefix.cmake` rejects any `Qt6Core_DIR` that resolves outside that prefix
+  instead of rejecting Homebrew. `scripts/probe_link.sh` uses the same default.
+- `scripts/normalize_bundle_qt.sh` runs inside `tide_bundle` after `macdeployqt`: it rewrites
+  the framework install names macdeployqt leaves pointing at `/opt/homebrew/...` and removes
+  plugins whose optional Qt modules (QtPdf, QtSvg, QtVirtualKeyboard) were not deployed.
+  `verify_bundle.sh` still fails on any `/opt/homebrew` path inside `Tide.app`.
+- `docs/` (C++17 wording + `01 §3.2`), `phases/source/` and `SHA256SUMS` are synchronized;
+  `phases/source/SHA256SUMS` sha256 =
+  `e66b20ed73819b75f12454a6ab7ed2b6a87d7dbf96c98deb1ca05f80ffff9faf` (12/12 OK).
+- `~/Qt/6.12.1/macos` (aqtinstall tree) is no longer referenced by the build and can be
+  deleted; Homebrew `qt 6.12.1` at `/opt/homebrew/opt/qt` is the only Qt required.
+
+Evidence (2026-12-21, fresh `build/Debug` + `conan install`): `cmake --preset conan-debug`
+exit 0; `cmake --build --preset conan-debug` exit 0; `ctest --preset conan-debug` 32/32;
+`tide_bundle` + `verify_bundle.sh` OK; bundle `--smoke` prints
+`{"smoke":"ok","schema_version":"1",...}`; `scripts/probe_link.sh` prints
+`qt=6.12.1 sqlite=3.55.0 libxml2=2.15.4 spdlog=1.17.0 fts5=1`.

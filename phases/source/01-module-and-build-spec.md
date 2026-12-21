@@ -25,7 +25,7 @@ rss-reader/
 │   ├── icons/                       # AppIcon.icns + PNG toolbar/sidebar icons (@1x/@2x)
 │   └── styles/                      # Base QSS token templates (light/dark)
 ├── src/
-│   ├── core/                        # Pure C++20 + Qt6::Core + libxml2 + lexbor + spdlog
+│   ├── core/                        # Pure C++17 + Qt6::Core + libxml2 + lexbor + spdlog
 │   ├── storage/                     # SQLite3 single-thread engine, migrations, repositories
 │   ├── net/                         # QNetworkAccessManager fetcher, rate limiter, SSRF guard
 │   ├── platform/
@@ -60,7 +60,7 @@ CMake physically enforces the acyclic layered architecture so forbidden includes
 cmake_minimum_required(VERSION 3.25)
 project(tide VERSION 0.1.0 LANGUAGES CXX OBJCXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
@@ -99,23 +99,26 @@ Core non-Qt dependencies are always managed by Conan 2 and pinned in `conan.lock
 - `spdlog/1.17.0`
 - `catch2/3.16.1` (`test_requires`; promote to `requires` if Conan consumer mode skips it)
 
-### 3.2 Qt 6 Sourcing (resolved in phase 0 — ADR-007, D-002)
+### 3.2 Qt 6 Sourcing (resolved in phase 0 — ADR-007, D-002; source amended by D-018)
 
 The 2-hour Conan-Qt spike this section used to prescribe is **closed**. ConanCenter's prebuilt
 macOS arm64 Qt 6.12.1 is compiled with Apple Clang 17 while this machine's CLT is Apple Clang
 16, and a Conan Qt source build is impossible with Command Line Tools alone (no full Xcode).
 
-Resolution, recorded in `architecture.md` §7 ADR-007 and D-002:
+Resolution, recorded in `architecture.md` §7 ADR-007 and D-002 (Qt source amended by D-018):
 
 - Conan 2 manages the five C/C++ libraries (`sqlite3/3.55.0` with FTS5, `libxml2/2.15.4`,
   `lexbor/3.0.0`, `spdlog/1.17.0`, `catch2/3.16.1`).
-- Qt 6.12.1 comes from the **Official Qt binaries** (`aqtinstall`, no Qt account) at
-  `~/Qt/6.12.1/macos`, supplied through `TIDE_QT_PREFIX` / `CMAKE_PREFIX_PATH`.
-- A Homebrew Qt prefix is a **hard configure failure**, not a fallback
-  (`cmake/TideQtPrefix.cmake`): Homebrew `qt` is a different patch set and would leak
-  `/opt/homebrew` into the bundle. `otool -L`/`verify_bundle.sh` enforce the same rule at the
-  other end.
-- LGPLv3 dynamic linking is satisfied by the official build plus the
+- Qt 6.12.1 comes from **Homebrew** (`brew install qt`) at `/opt/homebrew/opt/qt`, supplied
+  through `TIDE_QT_PREFIX` / `CMAKE_PREFIX_PATH`.
+- `cmake/TideQtPrefix.cmake` fails configuration when the resolved `Qt6Core_DIR` lies outside
+  `TIDE_QT_PREFIX`, so a stale cache or second Qt tree cannot be linked silently.
+  `macdeployqt` copies the Qt frameworks and plugins into the bundle;
+  `scripts/normalize_bundle_qt.sh` rewrites framework install names macdeployqt leaves
+  pointing at Homebrew and drops plugins whose optional Qt modules were not deployed.
+  `otool -L` and `verify_bundle.sh` still reject any `/opt/homebrew` path inside the shipped
+  `Tide.app`.
+- LGPLv3 dynamic linking is satisfied by the Homebrew build plus the
   `About → Third-Party Licenses` dialog (T5.6c).
 
 ### 3.3 Startup Runtime Invariants

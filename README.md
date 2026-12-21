@@ -1,6 +1,6 @@
 # Tide
 
-A **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for macOS, written in C++20 with Qt 6.
+A **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for macOS, written in C++17 with Qt 6.
 
 Unlike cloud-gated feed readers such as `/Applications/Feeder.app` (feeder.co), Tide has **no tiers, no paywalls, and no artificial limits**: unlimited feeds, 1-minute minimum polling, configurable/unlimited retention, full-text search across every stored article and note, nested folders, tags, rules & filters, duplicate grouping, full-text article extraction, daily briefing & local dashboard, unlimited macOS TTS, native source adapters (YouTube, Mastodon, Bluesky, Telegram, Google News, HTML scrape, IMAP newsletters), webhook integrations, static RSS/HTML publishing, opt-in BYO-key AI, and optional self-hosted sync.
 

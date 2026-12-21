@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.25)
 project(tide VERSION 0.1.0 LANGUAGES CXX OBJCXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_OBJCXX_STANDARD 20)
+set(CMAKE_OBJCXX_STANDARD 17)
 set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -21,11 +21,11 @@ option(TIDE_FUZZ "Build libFuzzer targets (requires Homebrew LLVM, D-011)" OFF)
 if(TIDE_FUZZ AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   message(FATAL_ERROR
     "TIDE_FUZZ=ON needs Homebrew LLVM: Apple Clang 16 Command Line Tools ships no "
-    "libclang_rt.fuzzer_osx.a (D-011). Use the `fuzz` preset, or run `brew install llvm`.")
+    "libclang_rt.fuzzer_osx.a (D-011). Use the `fuzz` preset, or run `brew install llvm lld`.")
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Test)
-tide_assert_official_qt()
+tide_assert_qt_prefix()
 
 find_package(SQLite3 REQUIRED)
 find_package(libxml2 REQUIRED)

@@ -239,3 +239,22 @@ Recorded with the gate:
    explicit go-ahead.
 
 Next when released: T2.1 — `FetchClient` with the redirect policy, size cap and SSRF guard.
+
+## 2026-12-21 — Single Qt via Homebrew; C++17 docs re-pinned
+
+**Prompt:** "tôi muốn dùng 1 bản qua homebrew qt thôi ngoài ra còn '/Users/hunglai/go' liệu có
+bản quản lý với homebrew không ?"
+
+**Recorded (D-018):**
+- The project builds against Homebrew `qt 6.12.1` (`/opt/homebrew/opt/qt`). The Homebrew
+  rejection guard in `cmake/TideQtPrefix.cmake` became a prefix check; `CMakePresets.json`
+  and `scripts/probe_link.sh` default to the Homebrew prefix.
+- `tide_bundle` gained `scripts/normalize_bundle_qt.sh` to rewrite framework install names
+  macdeployqt leaves at the Homebrew prefix and to drop plugins with unresolved optional Qt
+  modules; `verify_bundle.sh` still rejects any `/opt/homebrew` path in the bundle.
+- `docs/` and `phases/source/` re-synced for both the C++17 default and D-018; pin 12/12
+  (`e66b20ed…`). `~/Qt/6.12.1/macos` is no longer needed and can be removed.
+
+**Validation:** fresh `conan install` + `cmake --preset conan-debug` + build exit 0,
+`ctest --preset conan-debug` 32/32, `tide_bundle` + `verify_bundle.sh` OK, bundle `--smoke`
+JSON exit 0, `scripts/probe_link.sh` `qt=6.12.1 … fts5=1`.

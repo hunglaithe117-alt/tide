@@ -196,8 +196,8 @@ int main(int argc, char** argv) {
 
     const auto log = tide::core::Logger::get("app");
     if (!levelWarning.isEmpty()) log->warn("{}", levelWarning.toStdString());
-    const QString logTarget = logConfig.toFile ? tide::core::Logger::defaultLogFile()
-                                               : QStringLiteral("<no file sink>");
+    const QString logTarget =
+        logConfig.toFile ? tide::core::Logger::defaultLogFile() : QStringLiteral("<no file sink>");
     log->info("Tide {} starting (pid {}, log {})",
               QCoreApplication::applicationVersion().toStdString(),
               QCoreApplication::applicationPid(), logTarget.toStdString());

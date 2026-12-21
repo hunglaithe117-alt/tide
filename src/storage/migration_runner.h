@@ -1,14 +1,13 @@
 // Atomic schema migration protocol (02 §3.2).
 //
-// The migration list is a table compiled into the binary, taking a std::span so a test can
+// The migration list is a table compiled into the binary, taking a QSpan so a test can
 // inject a deliberately broken migration over the same code path (T1.3 correction 1). Each due
 // migration is one BEGIN IMMEDIATE .. COMMIT, so the atomicity unit is the migration, not the
 // run: a failure rolls that migration back and leaves the database at the last applied version.
 #pragma once
 
 #include <QByteArray>
-
-#include <span>
+#include <QSpan>
 
 #include "storage/database.h"
 
@@ -32,11 +31,11 @@ inline constexpr int kMaxSupportedSchemaVersion = 1;
 //
 // Add new migrations here, in ascending order. The runner validates ordering and rejects
 // duplicates before it touches a database.
-std::span<const Migration> defaultMigrations();
+QSpan<const Migration> defaultMigrations();
 
 class MigrationRunner {
 public:
-    explicit MigrationRunner(std::span<const Migration> migrations);
+    explicit MigrationRunner(QSpan<const Migration> migrations);
 
     // Applies every migration above the stored version. A database that is already current
     // takes no write lock at all. On failure the database is left at the last applied version
@@ -46,7 +45,7 @@ public:
 private:
     std::optional<StorageError> applyOne(Database& db, const Migration& migration) const;
 
-    std::span<const Migration> migrations_;
+    QSpan<const Migration> migrations_;
 };
 
 }  // namespace tide::storage

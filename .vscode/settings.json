@@ -1,6 +1,6 @@
 {
-  // CMake Tools must use CMakePresets.json: the presets are what set the Official Qt
-  // TIDE_QT_PREFIX and the Conan toolchain. A bare configure picks Homebrew Qt or fails.
+  // CMake Tools must use CMakePresets.json: the presets are what set the Homebrew Qt
+  // TIDE_QT_PREFIX and the Conan toolchain. A bare configure can pick another Qt tree.
   "cmake.useCMakePresets": "always",
   "cmake.configureOnOpen": true,
   "cmake.exportCompileCommandsFile": true,
@@ -10,7 +10,7 @@
 
   // Editor intelligence comes from clangd reading the Debug build's compile_commands.json.
   "C_Cpp.intelliSenseEngine": "disabled",
-  "C_Cpp.default.cppStandard": "c++20",
+  "C_Cpp.default.cppStandard": "c++17",
   "C_Cpp.default.cStandard": "c17",
   "C_Cpp.default.intelliSenseMode": "macos-clang-arm64",
   "C_Cpp.default.compileCommands": "${workspaceFolder}/build/Debug/compile_commands.json",

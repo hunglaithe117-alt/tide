@@ -120,8 +120,8 @@ owning task; ad-hoc structs or settings keys across phase boundaries are rejecte
 
 | Decision | Options | Chosen | Why |
 |---|---|---|---|
-| Stack | C++20/Qt 6; Rust+egui/Tauri; SwiftUI | C++20/Qt 6 | User mandate and design suite target. |
-| Qt sourcing | ConanCenter `qt/6.12.1`; official Qt installer; Homebrew | **Official Qt Online Installer** (user 2026-12-13) | CLT-only Apple Clang 16 cannot build Conan Qt from source; official installer gives clean LGPL dynamic linking + `macdeployqt`. Conan manages the 5 C/C++ libs. |
+| Stack | C++17/Qt 6; Rust+egui/Tauri; SwiftUI | C++17/Qt 6 | User mandate and design suite target (C++17 default since D-018). |
+| Qt sourcing | ConanCenter `qt/6.12.1`; official Qt installer; Homebrew | **Homebrew `qt 6.12.1`** at `/opt/homebrew/opt/qt` (user 2026-12-21, D-018) | Single Qt install managed by Homebrew; Conan stays on the 5 C/C++ libs; `macdeployqt` + `normalize_bundle_qt.sh` bundle the frameworks into `Tide.app`. |
 | Rule regex engine | `QRegularExpression` (PCRE2); `re2` via Conan | **`QRegularExpression` + PCRE2 `MATCH_LIMIT` + watchdog** (D-007, user 2026-12-13) | Zero new Conan/Abseil dependency risk on Apple Clang 16; full PCRE2 syntax; PCRE2's compiled `MATCH_LIMIT` aborts pathological backtracking cleanly. |
 | Fuzzing toolchain | Apple Clang 16 CLT; Homebrew LLVM; Linux CI only | **Homebrew LLVM (`fuzz` preset)** (D-011, user 2026-12-13) | Apple Clang 16 CLT lacks `libclang_rt.fuzzer_osx.a`; Homebrew LLVM enables local macOS `libFuzzer` + ASan/UBSan. |
 | Scaffold | refactor `wip/pass-1`; reference only; delete | **Reference only** (user 2026-12-13) | Monolithic target + banned `QTextDocument` sanitizer. |

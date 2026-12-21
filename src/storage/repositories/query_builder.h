@@ -37,7 +37,11 @@ struct PageFilter {
     // mean "all", so the builder rejects the request instead.
     qint64 todayStart = 0;
 
-    bool operator==(const PageFilter&) const = default;
+    bool operator==(const PageFilter& other) const {
+        return unreadOnly == other.unreadOnly && starredOnly == other.starredOnly &&
+               todayStart == other.todayStart;
+    }
+    bool operator!=(const PageFilter& other) const { return !(*this == other); }
 };
 
 // ArticleListItem column order shared by the date page and the search projection, so the row

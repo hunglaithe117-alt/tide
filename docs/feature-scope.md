@@ -1,6 +1,6 @@
 # Feature Scope — Tide (100% Free, Zero Artificial Limits)
 
-Tide is a local-first macOS RSS / Atom / JSON Feed reader written in C++20 and Qt 6.
+Tide is a local-first macOS RSS / Atom / JSON Feed reader written in C++17 and Qt 6.
 
 ## Core Principle: No Tiers, No Paywalls, No Artificial Limits
 

@@ -2,7 +2,7 @@
 
 **Baseline documents:** [architecture.md](../architecture.md) · [feature-scope.md](../feature-scope.md) · [schema.sql](../schema.sql)
 
-Tide is a **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for macOS (C++20 + Qt 6). No capabilities are gated behind plans, quotas, or subscriptions.
+Tide is a **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for macOS (C++17 + Qt 6). No capabilities are gated behind plans, quotas, or subscriptions.
 
 ## Document Map & Reading Order
 

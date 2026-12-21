@@ -1,6 +1,6 @@
 # Tide — Architecture Design (v0.2, reconciled baseline)
 
-A 100% free, zero-limit, local-first RSS/Atom/JSON Feed reader for macOS, written in C++20 with Qt 6.
+A 100% free, zero-limit, local-first RSS/Atom/JSON Feed reader for macOS, written in C++17 with Qt 6.
 
 **Status:** Reconciled baseline (v0.2) backed by full Detailed Design specifications in [docs/design/README.md](design/README.md).
 - Feature specification (free & unlimited): [feature-scope.md](feature-scope.md)
@@ -23,7 +23,7 @@ A 100% free, zero-limit, local-first RSS/Atom/JSON Feed reader for macOS, writte
 - Feeder cloud sync/accounts, hosted multi-user SaaS, team billing/SSO, Tide-hosted newsletter or web servers, mobile apps.
 
 **Constraints**
-- C++20, Qt 6 (Widgets UI), macOS 13+ (Apple Silicon primary).
+- C++17, Qt 6 (Widgets UI), macOS 13+ (Apple Silicon primary).
 - Build: Conan 2 + CMake (ADR-007).
 - Licensing: Qt 6 dynamically linked under LGPLv3; `libxml2` (MIT), `lexbor` (Apache-2.0), `SQLite` (public domain), `spdlog` (MIT), `Catch2` (BSL-1.0).
 
@@ -114,7 +114,7 @@ Unlike the v0.1 linear chain, `core` is strictly a **pure leaf library** with ze
 - **ADR-004 — Single storage thread & single SQLite connection** with 2-lane priority queue and chunked `sqlite3_backup_step()` idle backups.
 - **ADR-005 — Local-first, 100% free & unlimited, OPML migration contract, optional self-hosted sync.**
 - **ADR-006 — Native macOS Objective-C++ bridges** for `UNUserNotificationCenter`, `NSWorkspace`/idle/lock, Keychain, `SMAppService`, Dock badge, `AVSpeechSynthesizer`, and `tide://` deep links.
-- **ADR-007 — Conan 2 + CMake; Qt 6 from the Official Qt Online Installer:** Conan 2 manages and pins the C/C++ libraries (`sqlite3/3.55.0` with `ENABLE_FTS5`, `libxml2/2.15.4`, `lexbor/3.0.0`, `spdlog/1.17.0`, plus `catch2/3.16.1` as a test requirement); Qt 6.12.x (Core, Gui, Widgets, Network, Concurrent, Test) comes from the Official Qt Installer through an explicit `CMAKE_PREFIX_PATH` and is linked dynamically for LGPLv3 compliance. **Reason:** the build host has Command Line Tools only (Apple clang 16.0.0, no full Xcode), so a Conan Qt source build is impossible, and ConanCenter Qt binaries target apple-clang 17. `CMakePresets.json` fails configuration when `Qt6_DIR` resolves under `/opt/homebrew`, so the Homebrew `qt` that also exists on this machine can never be picked up silently.
+- **ADR-007 — Conan 2 + CMake; Qt 6 from Homebrew:** Conan 2 manages and pins the C/C++ libraries (`sqlite3/3.55.0` with `ENABLE_FTS5`, `libxml2/2.15.4`, `lexbor/3.0.0`, `spdlog/1.17.0`, plus `catch2/3.16.1` as a test requirement); Qt 6.12.x (Core, Gui, Widgets, Network, Concurrent, Test) comes from Homebrew (`brew install qt`, `/opt/homebrew/opt/qt`) through an explicit `CMAKE_PREFIX_PATH` and is linked dynamically for LGPLv3 compliance. **Reason:** the build host has Command Line Tools only (Apple clang 16.0.0, no full Xcode), so a Conan Qt source build is impossible, and ConanCenter Qt binaries target apple-clang 17; a single Homebrew-managed Qt install keeps one Qt 6.12.1 tree on the machine (D-018, superseding the Official Qt installer choice in D-002). `cmake/TideQtPrefix.cmake` fails configuration when `Qt6Core_DIR` resolves outside `TIDE_QT_PREFIX`, and `verify_bundle.sh` still rejects any `/opt/homebrew` path inside the shipped bundle.
   *Rejected alternative:* ConanCenter `qt/6.12.1` (`shared=True`, qtbase-only) behind a time-boxed 2-hour spike resolving the apple-clang 16→17 mismatch. Rejected because resolving it requires a toolchain this host cannot install through CLT, and a `compatibility.py` mapping would link binaries built by a compiler the host cannot reproduce.
 - **ADR-008 — Distribution: Developer ID, hardened runtime, not sandboxed (v1):** Ship a notarized `.app` and a notarized `.dmg`, signed with a Developer ID Application certificate under the hardened runtime. The app is **not** sandboxed in v1, so `PublishService` writes to user-chosen output directories and Finder `.opml` opens work without security-scoped bookmarks (`07 §6`, `01 §4.2`, `01 §7`). Sandboxing becomes mandatory before any Mac App Store attempt, and that attempt also has to introduce bookmarks for both paths.
 

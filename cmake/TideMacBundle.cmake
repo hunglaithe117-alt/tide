@@ -37,6 +37,7 @@ function(tide_configure_macos_bundle target)
   # frameworks and every plugin, and must run before verify_bundle.sh inspects the result.
   add_custom_target(tide_bundle
     COMMAND "${_qt_bin_dir}/macdeployqt" "$<TARGET_BUNDLE_DIR:${target}>" -always-overwrite
+    COMMAND "${_TIDE_SCRIPTS_DIR}/normalize_bundle_qt.sh" "$<TARGET_BUNDLE_DIR:${target}>"
     COMMAND "${_TIDE_SCRIPTS_DIR}/strip_build_rpaths.sh" "$<TARGET_BUNDLE_DIR:${target}>"
     # Rewriting install names/rpaths invalidates the ad-hoc signature the linker applied, and
     # arm64 refuses to run an unsigned Mach-O. Re-sign ad-hoc; M5 replaces this with Developer ID.

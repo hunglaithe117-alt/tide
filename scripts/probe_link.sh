@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T0.2 link probe: prove the Official Qt prefix and the five Conan libraries compile, link,
+# T0.2 link probe: prove the Homebrew Qt prefix and the five Conan libraries compile, link,
 # and run in one binary before any product target exists.
 #
 # Usage: bash scripts/probe_link.sh [preset]   (default: conan-debug)
@@ -9,20 +9,20 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PRESET="${1:-conan-debug}"
 
 case "$PRESET" in
-  conan-debug)   BUILD_SUBDIR="Debug"  ;;
-  conan-release) BUILD_SUBDIR="Release" ;;
-  conan-asan)    BUILD_SUBDIR="Asan/Debug" ;;
-  conan-tsan)    BUILD_SUBDIR="Tsan/Debug" ;;
+  conan-debug)   BUILD_SUBDIR="Debug";       BUILD_TYPE="Debug";   CONAN_DIR="build" ;;
+  conan-release) BUILD_SUBDIR="Release";     BUILD_TYPE="Release"; CONAN_DIR="build" ;;
+  conan-asan)    BUILD_SUBDIR="Asan/Debug";  BUILD_TYPE="Debug";   CONAN_DIR="build/Asan" ;;
+  conan-tsan)    BUILD_SUBDIR="Tsan/Debug";  BUILD_TYPE="Debug";   CONAN_DIR="build/Tsan" ;;
   *) echo "probe_link: unknown preset '$PRESET'" >&2; exit 2 ;;
 esac
 
-QT_PREFIX="${TIDE_QT_PREFIX:-$HOME/Qt/6.12.1/macos}"
+QT_PREFIX="${TIDE_QT_PREFIX:-/opt/homebrew/opt/qt}"
 TOOLCHAIN="$ROOT/build/$BUILD_SUBDIR/generators/conan_toolchain.cmake"
 WORK="$ROOT/build/probe"
 
 if [[ ! -f "$TOOLCHAIN" ]]; then
   echo "probe_link: missing $TOOLCHAIN" >&2
-  echo "probe_link: run 'conan install . -of build -s build_type=<Debug|Release>' first" >&2
+  echo "probe_link: run 'conan install . -of $CONAN_DIR -s build_type=$BUILD_TYPE --build=missing' first" >&2
   exit 2
 fi
 if [[ ! -f "$QT_PREFIX/lib/cmake/Qt6/Qt6Config.cmake" ]]; then
@@ -35,7 +35,7 @@ mkdir -p "$WORK"
 cat > "$WORK/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.25)
 project(tide_probe LANGUAGES CXX)
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(NOT DEFINED TIDE_QT_PREFIX)
@@ -44,8 +44,10 @@ endif()
 list(PREPEND CMAKE_PREFIX_PATH "${TIDE_QT_PREFIX}")
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
-if(Qt6Core_DIR MATCHES "^/opt/homebrew/")
-  message(FATAL_ERROR "probe: Qt6 resolved under Homebrew (${Qt6Core_DIR})")
+get_filename_component(_expected_qt "${TIDE_QT_PREFIX}/lib/cmake/Qt6Core" REALPATH)
+get_filename_component(_actual_qt "${Qt6Core_DIR}" REALPATH)
+if(NOT _actual_qt STREQUAL _expected_qt)
+  message(FATAL_ERROR "probe: Qt6 resolved outside TIDE_QT_PREFIX (${Qt6Core_DIR})")
 endif()
 find_package(SQLite3 REQUIRED)
 find_package(libxml2 REQUIRED)
@@ -149,7 +151,7 @@ CPP
 
 echo "probe_link: configuring $WORK (preset $PRESET)"
 cmake -S "$WORK" -B "$WORK/out" -G "Unix Makefiles" \
-  -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
   -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
   -DTIDE_QT_PREFIX="$QT_PREFIX" \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > "$WORK/configure.log" 2>&1 || {

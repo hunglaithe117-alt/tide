@@ -1,0 +1,15 @@
+# clangd runs clang-tidy checks for editor diagnostics (see .vscode/settings.json).
+# Compiler warnings (-Wall -Wextra -Wpedantic -Wconversion) live in cmake/TideWarnings.cmake;
+# this file adds static-analysis checks on top of them.
+Checks: >
+  bugprone-*,
+  clang-analyzer-*,
+  performance-*,
+  portability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -portability-avoid-pragma-once
+WarningsAsErrors: ''
+HeaderFilterRegex: '(src|tests)/'
+FormatStyle: file

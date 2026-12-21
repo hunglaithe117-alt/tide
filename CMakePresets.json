@@ -9,13 +9,13 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "TIDE_QT_PREFIX": "$env{HOME}/Qt/6.12.1/macos"
+        "TIDE_QT_PREFIX": "/opt/homebrew/opt/qt"
       }
     },
     {
       "name": "conan-debug",
       "inherits": "base",
-      "displayName": "Debug (Conan deps, Official Qt)",
+      "displayName": "Debug (Conan deps, Homebrew Qt)",
       "description": "conan install . -of build -s build_type=Debug --build=missing",
       "binaryDir": "${sourceDir}/build/Debug",
       "cacheVariables": {
@@ -26,7 +26,7 @@
     {
       "name": "conan-release",
       "inherits": "base",
-      "displayName": "Release (Conan deps, Official Qt)",
+      "displayName": "Release (Conan deps, Homebrew Qt)",
       "description": "conan install . -of build -s build_type=Release --build=missing",
       "binaryDir": "${sourceDir}/build/Release",
       "cacheVariables": {
@@ -66,7 +66,7 @@
       "name": "fuzz",
       "inherits": "base",
       "displayName": "libFuzzer (Homebrew LLVM, D-011)",
-      "description": "conan install . -of build/Fuzz -s build_type=Debug --build=missing; needs Homebrew llvm",
+      "description": "conan install . -of build/Fuzz -s build_type=Debug --build=missing; needs Homebrew llvm + lld (brew install llvm lld)",
       "binaryDir": "${sourceDir}/build/Fuzz",
       "cacheVariables": {
         "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
@@ -77,7 +77,7 @@
         "TIDE_FUZZ": "ON",
         "CMAKE_CXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all",
         "CMAKE_OBJCXX_FLAGS": "-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all",
-        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined -fuse-ld=lld"
       }
     }
   ],
