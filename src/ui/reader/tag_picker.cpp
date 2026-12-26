@@ -1,5 +1,6 @@
 #include "ui/reader/tag_picker.h"
 
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>

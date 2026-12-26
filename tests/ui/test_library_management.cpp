@@ -137,12 +137,12 @@ struct Page {
             list()->model()->mimeData({list()->indexFromItem(item(source))}));
         if (!data) return false;
         const Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction;
-        const QPointF where(point);
+        const QPoint where = point;
         QDragEnterEvent enter(where, actions, data.get(), Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(list()->viewport(), &enter);
         QDragMoveEvent move(where, actions, data.get(), Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(list()->viewport(), &move);
-        QDropEvent drop(where, actions, data.get(), Qt::LeftButton, Qt::NoModifier);
+        QDropEvent drop(QPointF(where), actions, data.get(), Qt::LeftButton, Qt::NoModifier);
         drop.setAccepted(false);
         QApplication::sendEvent(list()->viewport(), &drop);
         return drop.isAccepted();
@@ -486,13 +486,13 @@ TEST_CASE("a post dragged onto a tag is tagged with it", "[library_management]")
     REQUIRE(shelf->isVisible());
     const QModelIndex post = view->model()->index(1, 0);  // Row 0 is the day heading.
     const std::unique_ptr<QMimeData> dragged(view->model()->mimeData({post}));
-    const QPointF onTag = shelf->visualItemRect(shelf->item(0)).center();
+    const QPoint onTag = shelf->visualItemRect(shelf->item(0)).center();
     QDragEnterEvent enter(onTag, Qt::CopyAction, dragged.get(), Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(shelf->viewport(), &enter);
     QDragMoveEvent move(onTag, Qt::CopyAction, dragged.get(), Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(shelf->viewport(), &move);
     CHECK(move.isAccepted());
-    QDropEvent drop(onTag, Qt::CopyAction, dragged.get(), Qt::LeftButton, Qt::NoModifier);
+    QDropEvent drop(QPointF(onTag), Qt::CopyAction, dragged.get(), Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(shelf->viewport(), &drop);
     CHECK(drop.isAccepted());
     emit view->dragEnded();

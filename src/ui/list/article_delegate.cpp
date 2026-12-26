@@ -226,8 +226,8 @@ int ArticleDelegate::rowHeight(const ListRow& row) const {
     case ListStyle::Summary:
         break;
     }
-    return kTop + metaLine_ + kGap + 2 * titleLine_ + 2 * textLine_ + kGap + kActionHeight + kTop
-         - 4;
+    const int bodyHeight = std::max(2 * titleLine_ + 2 * textLine_, kThumbSize + 2);
+    return kTop + metaLine_ + kGap + bodyHeight + kGap + kActionHeight + kTop - 4;
 }
 
 RowLayout ArticleDelegate::layoutRow(const QRect& rect, const ArticleRow& article) const {
@@ -291,8 +291,9 @@ RowLayout ArticleDelegate::layoutRow(const QRect& rect, const ArticleRow& articl
             layout.image =
                 QRect(left + width - kThumbSize, y + 2, kThumbSize, kThumbSize);
         }
-        layout.title = QRect(left, y, width - (hasImage ? kThumbSize + 12 : 0),
-                             2 * titleLine_ + 2 * textLine_);
+        const int bodyHeight =
+            std::max(2 * titleLine_ + 2 * textLine_, hasImage ? kThumbSize + 2 : 0);
+        layout.title = QRect(left, y, width - (hasImage ? kThumbSize + 12 : 0), bodyHeight);
         placeActions(layout.title.bottom() + 1 + kGap);
         placeDuplicates(layout.actions[0].center().y());
     }

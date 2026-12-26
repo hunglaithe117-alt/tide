@@ -27,8 +27,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include <mach/mach.h>
-#include <sys/sysctl.h>
+#include "support/process_metrics.h"
 
 #include "bench/generator.h"
 #include "core/feed_parser.h"
@@ -52,20 +51,12 @@ void check(const std::optional<storage::StorageError>& error) {
 }
 
 double residentMb() {
-    mach_task_basic_info info{};
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info),
-                  &count) != KERN_SUCCESS) {
-        return -1;
-    }
-    return static_cast<double>(info.resident_size) / (1024 * 1024);
+    const qint64 bytes = tide::test::processResidentBytes();
+    return bytes < 0 ? -1.0 : static_cast<double>(bytes) / (1024 * 1024);
 }
 
 QString hardware() {
-    char name[128] = {};
-    std::size_t size = sizeof(name) - 1;
-    sysctlbyname("machdep.cpu.brand_string", name, &size, nullptr, 0);
-    return QString::fromLocal8Bit(name);
+    return tide::test::processCpuBrand();
 }
 
 std::vector<double> timed(int runs, const std::function<void(int)>& body) {

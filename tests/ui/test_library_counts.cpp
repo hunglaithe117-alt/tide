@@ -270,8 +270,11 @@ TEST_CASE("two errors mark a row, and a switched-off feed is marked in red", "[f
 
     const ui::Theme theme = ui::themeOf(nullptr);
     const auto painted = [&](const QString& name, const QColor& color) {
-        const QImage image = list->viewport()->grab(list->visualItemRect(row(page, name)))
-                                 .toImage();
+        const QRect full = list->visualItemRect(row(page, name));
+        // Scan only the trailing status area so the per-process-hashed fallback feed monogram
+        // icon on the left (which can land on amber or rose) is never mistaken for a status mark.
+        const QRect statusArea = full.adjusted(full.width() / 2, 0, 0, 0);
+        const QImage image = list->viewport()->grab(statusArea).toImage();
         return countColour(image, color);
     };
     CHECK(painted(QStringLiteral("once"), theme.star) == 0);

@@ -7,7 +7,7 @@
 #include <QStringList>
 #include <QUrl>
 
-#include <mach/mach.h>
+#include "support/process_metrics.h"
 
 #include "support/sanitizer.h"
 #include "core/feed_parser.h"
@@ -50,11 +50,9 @@ QUrl url(const char* text) {
 }
 
 qint64 residentBytes() {
-    mach_task_basic_info info{};
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    REQUIRE(task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info),
-                      &count) == KERN_SUCCESS);
-    return static_cast<qint64>(info.resident_size);
+    const qint64 bytes = tide::test::processResidentBytes();
+    REQUIRE(bytes >= 0);
+    return bytes;
 }
 
 }  // namespace

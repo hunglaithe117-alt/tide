@@ -1,6 +1,7 @@
 // Turns what a user types into the search field into a safe FTS5 expression plus typed filters.
 #pragma once
 
+#include <QHashFunctions>
 #include <QString>
 #include <QStringList>
 #include <QTimeZone>
@@ -23,6 +24,13 @@ public:
 };
 
 enum class SearchNameKind { Feed, Folder, Tag };
+
+// Qt 6.4 lacks automatic qHash support for enum classes inside QHash<std::pair<...>>.
+#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
+inline size_t qHash(SearchNameKind kind, size_t seed = 0) noexcept {
+    return ::qHash(static_cast<int>(kind), seed);
+}
+#endif
 
 // A name filter that did not resolve to exactly one row.
 struct SearchNameIssue {

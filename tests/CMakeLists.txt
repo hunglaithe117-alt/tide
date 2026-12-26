@@ -302,7 +302,7 @@ foreach(layer IN ITEMS core services)
     COMMAND ${CMAKE_COMMAND}
       -DBUILD_DIR=${CMAKE_BINARY_DIR}
       -DTARGET=tide_purity_negative_${layer}
-      "-DEXPECTED=QImage' file not found"
+      "-DEXPECTED=QImage.*(file not found|No such file or directory)"
       -P ${CMAKE_CURRENT_SOURCE_DIR}/abi/purity_negative.cmake)
   set_tests_properties(layer_purity_${layer}_negative PROPERTIES
     LABELS "purity"

@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-#include <mach/mach.h>
+#include "support/process_metrics.h"
 
 #include "core/log.h"
 #include "net/http_fetcher.h"
@@ -25,10 +25,7 @@ namespace {
 constexpr qint64 kMiB = 1024 * 1024;
 
 qint64 residentBytes() {
-    mach_task_basic_info info{};
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count);
-    return static_cast<qint64>(info.resident_size);
+    return tide::test::processResidentBytes();
 }
 
 }  // namespace

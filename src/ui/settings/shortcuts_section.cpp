@@ -37,7 +37,9 @@ ShortcutsSection::ShortcutsSection(services::SettingsStore& settings, const Them
         rowLayout->setSpacing(6);
 
         auto* edit = new QKeySequenceEdit(rowWidget);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         edit->setMaximumSequenceLength(1);
+#endif
         edit->setMaximumWidth(140);
         edit->setAccessibleName(tr("Shortcut for %1").arg(humanCommandName(def.commandId)));
         edit->setObjectName(QStringLiteral("shortcut.") + def.commandId);

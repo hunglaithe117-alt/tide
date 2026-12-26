@@ -22,8 +22,16 @@ namespace {
 
 class CheckableButtonAccessible final : public QAccessibleWidget {
 public:
-    CheckableButtonAccessible(QAbstractButton* button, QAccessible::Role role)
-        : QAccessibleWidget(button, role) {}
+    explicit CheckableButtonAccessible(QAbstractButton* button)
+        : QAccessibleWidget(button, QAccessible::Button) {}
+
+    QAccessible::Role role() const override {
+        if (!button()->isCheckable()) return QAccessible::Button;
+        const bool exclusive =
+            button()->autoExclusive()
+            || (button()->group() != nullptr && button()->group()->exclusive());
+        return exclusive ? QAccessible::RadioButton : QAccessible::CheckBox;
+    }
 
     QString text(QAccessible::Text kind) const override {
         QString result = QAccessibleWidget::text(kind);
@@ -36,19 +44,21 @@ public:
 
     QAccessible::State state() const override {
         QAccessible::State result = QAccessibleWidget::state();
-        result.checkable = true;
-        result.checked = button()->isChecked();
+        if (button()->isCheckable()) {
+            result.checkable = true;
+            result.checked = button()->isChecked();
+        }
         return result;
     }
 
     QStringList actionNames() const override {
         QStringList names = QAccessibleWidget::actionNames();
-        if (button()->isEnabled()) names.prepend(toggleAction());
+        if (button()->isEnabled() && button()->isCheckable()) names.prepend(toggleAction());
         return names;
     }
 
     void doAction(const QString& name) override {
-        if (name == toggleAction() || name == pressAction()) {
+        if ((button()->isCheckable() && name == toggleAction()) || name == pressAction()) {
             button()->click();
             return;
         }
@@ -118,11 +128,13 @@ QAccessibleInterface* comboBoxFactory(const QString&, QObject* object) {
 
 QAccessibleInterface* checkableButtonFactory(const QString&, QObject* object) {
     auto* button = qobject_cast<QAbstractButton*>(object);
-    if (button == nullptr || !button->isCheckable()) return nullptr;
-    const bool exclusive =
-        button->autoExclusive() || (button->group() != nullptr && button->group()->exclusive());
-    return new CheckableButtonAccessible(
-        button, exclusive ? QAccessible::RadioButton : QAccessible::CheckBox);
+    if (button == nullptr) return nullptr;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    if (!button->isCheckable()) return nullptr;
+#endif
+    // On Qt 6.4, QAbstractButton::setCheckable(true) dispatches StateChangeEvent before updating
+    // d->checkable, which would cache QAccessibleButton forever if we returned nullptr here.
+    return new CheckableButtonAccessible(button);
 }
 
 void collectFocus(QWidget* widget, QList<QWidget*>* out);

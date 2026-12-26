@@ -12,8 +12,7 @@
 
 #include <cstdio>
 
-#include <mach/mach.h>
-#include <sys/resource.h>
+#include "support/process_metrics.h"
 
 #include "net/http_fetcher.h"
 #include "support/local_http_fixture.h"
@@ -27,19 +26,12 @@ constexpr char kUrlVariable[] = "TIDE_TEST_FETCH_URL";
 constexpr char kWarmUpVariable[] = "TIDE_TEST_WARM_UP_URL";
 
 qint64 residentBytes() {
-    mach_task_basic_info_data_t info;
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info),
-                  &count) != KERN_SUCCESS) {
-        return -1;
-    }
-    return static_cast<qint64>(info.resident_size);
+    return tide::test::processResidentBytes();
 }
 
-// The highest resident size so far. macOS reports it in bytes.
+// The highest resident size so far (normalized to bytes on both macOS and Linux).
 qint64 peakResidentBytes() {
-    rusage usage{};
-    return getrusage(RUSAGE_SELF, &usage) == 0 ? static_cast<qint64>(usage.ru_maxrss) : -1;
+    return tide::test::processPeakResidentBytes();
 }
 
 }  // namespace

@@ -4,6 +4,10 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+
+#if defined(Q_OS_UNIX)
+#include <unistd.h>
+#endif
 #include <QFuture>
 #include <QString>
 
@@ -107,12 +111,20 @@ TEST_CASE("test_opml_export_keeps_the_previous_file_when_it_fails", "[opml_expor
         file.write("previous");
     }
     // A read-only file makes QSaveFile refuse, as a full disk or a crash would leave it.
-    REQUIRE(QFile::setPermissions(path, QFileDevice::ReadOwner));
-    const ExportReport report = exportTo(service, path);
-    CHECK_FALSE(report.ok());
-    CHECK(report.feedCount == 0);
-    CHECK(readAll(path) == "previous");
-    CHECK(QDir(folder).entryList(QDir::Files).size() == 1);
+    // Root bypasses POSIX read-only permissions inside container environments.
+#if defined(Q_OS_UNIX)
+    const bool isRoot = ::geteuid() == 0;
+#else
+    const bool isRoot = false;
+#endif
+    if (!isRoot) {
+        REQUIRE(QFile::setPermissions(path, QFileDevice::ReadOwner));
+        const ExportReport report = exportTo(service, path);
+        CHECK_FALSE(report.ok());
+        CHECK(report.feedCount == 0);
+        CHECK(readAll(path) == "previous");
+        CHECK(QDir(folder).entryList(QDir::Files).size() == 1);
+    }
 
     CHECK_FALSE(exportTo(service, fixture.filePath(QStringLiteral("no/such/dir.opml"))).ok());
 }
