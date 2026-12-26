@@ -14,7 +14,7 @@ A 100% free, zero-limit, local-first RSS/Atom/JSON Feed reader for **macOS** and
 
 ## 1. Context
 
-Tide reimplements the full local reading, automation, source-adaptation, publishing, and browser-clipping capability set **100% free with zero artificial limits** (no accounts, no cloud sync requirement, no subscription tiers), importing existing Feeder subscriptions cleanly via OPML.
+Tide provides a complete local reading, automation, source-adaptation, publishing, and browser-clipping experience **100% free with zero artificial limits** (no accounts, no cloud sync requirement, no subscription tiers), with full OPML import/export support.
 
 ## 2. Goals, Non-Goals, and Constraints
 
@@ -147,4 +147,4 @@ See [RELEASE.md](RELEASE.md) for full methodology and cold-cache measurements.
 6. [06 — macOS Platform Bridges Spec](design/06-platform-macos-spec.md) (Linux equivalents documented in [LINUX.md](LINUX.md))
 7. [07 — Rules, Sources, Output, AI & Sync Spec](design/07-rules-sources-output-spec.md)
 8. [08 — Testing, Verification & Benchmark Spec](design/08-testing-and-verification-spec.md)
-9. [09 — Feeder Parity & UI Reference](design/09-feeder-parity-and-ui-reference.md)
+9. [09 — UI & Feature Reference](design/09-ui-and-feature-reference.md)

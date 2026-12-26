@@ -50,7 +50,7 @@ Each input `.html` has a checked-in `.expected.html` and `.expected.txt` golden 
 - Reader transform golden tests: `<picture><source srcset="..."><img src="..."></picture>`, `<video poster="..." src="...">`, `<audio src="...">`, relative image URL resolution.
 
 ### 2.3 OPML Corpus (`tests/corpus/opml/`)
-- Real-world Feeder.app export shape (3-level nested folders, duplicate canonical URLs, invalid `javascript:` `xmlUrl` rejected, missing `title` fallback, UTF-8 non-ASCII folder names).
+- Real-world OPML export shape (3-level nested folders, duplicate canonical URLs, invalid `javascript:` `xmlUrl` rejected, missing `title` fallback, UTF-8 non-ASCII folder names).
 
 ---
 
@@ -117,4 +117,4 @@ Built with `-fsanitize=fuzzer,address,undefined` on Clang:
 - **M2 Exit:** Full daily-driver tests (folders, tags, FTS5, notifications, sticky headers, async `ImageCache`, notes, undo) green; 500-feed perf pass meets all budgets.
 - **M3 Exit:** Rules truth-table tests, duplicate filter tests, extraction corpus quality check, Digest/Dashboard UI tests, and macOS TTS manual test green.
 - **M4 Exit:** All 7 source adapters, `OutboxWorker`, `PublishService`, `AiService` (including kill-switch verification), and `FreshRssSyncBackend` pass local mock integration suites.
-- **M5 Exit:** Nightly fuzzers clean, 200k-article `tide_bench` passes every budget, VoiceOver walkthrough complete, real Feeder OPML migration dry-run succeeds, notarized `.app` launches cleanly on a clean macOS 13+ user account.
+- **M5 Exit:** Nightly fuzzers clean, 200k-article `tide_bench` passes every budget, VoiceOver walkthrough complete, real-world OPML import dry-run succeeds, notarized `.app` launches cleanly on a clean macOS 13+ user account.

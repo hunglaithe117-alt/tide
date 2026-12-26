@@ -1,16 +1,14 @@
-# 09 — Feeder Parity and UI Reference
+# 09 — UI & Feature Reference
 
 **Parent baseline:** [feature-scope.md](../feature-scope.md) · **Architecture:** [architecture.md](../architecture.md)
 
-Tide replaces Feeder, so it follows Feeder's functions and layout. It uses its own name, icons (`Tide.icns`),
-colours and code: no Feeder asset, logo or text is copied. There is no upgrade banner, plan
-or quota anywhere.
+Tide uses its own name, icons (`Tide.icns`), colours, and code, with no upgrade banner, plan, or quota anywhere.
 
-## 1. Feature parity overview
+## 1. Feature overview
 
-| Feeder (paid) | Tide (implemented, free & unlimited) |
+| Capability | Tide (implemented, free & unlimited) |
 |---|---|
-| Feed count, 1–5 min checks, stored posts, full search | No limits; 1 min floor |
+| Subscriptions, polling & search | No limits; 1 min floor; full FTS5 search |
 | Live updates without reload | Incremental `ArticlesInserted` deltas |
 | Compact mode | List styles Summary / Title / Cards |
 | Notes, folders, collections | Notes, nested folders, tags + drag-drop shelf |
@@ -82,6 +80,6 @@ state is one line of large grey text.
 
 ## 3. Differences on purpose
 
-- Feeder embeds the live web page. Tide has no web engine (ADR-003 in [architecture.md](../architecture.md)): it renders
+- Tide has no embedded web engine (ADR-003 in [architecture.md](../architecture.md)): it renders
   sanitized feed HTML, extracts full text on demand, and opens the original in the browser.
 - Every control has a menu command and a shortcut, and rows are reachable by VoiceOver/accessibility.

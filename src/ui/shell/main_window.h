@@ -1,4 +1,4 @@
-// Tide main window: 3-zone Feeder-parity shell (IconRail + ListPane stack + ReaderPane),
+// Tide main window: 3-zone shell (IconRail + ListPane stack + ReaderPane),
 // native menus, all 24 remappable shortcuts, deep-link routing, and accessibility support.
 #pragma once
 

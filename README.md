@@ -27,9 +27,9 @@ Tide ships a Manifest V3 Chrome extension in [`extensions/tide-chrome`](extensio
 
 See [extensions/tide-chrome/README.md](extensions/tide-chrome/README.md) for details.
 
-## Migration from Feeder
+## Importing Subscriptions (OPML)
 
-Export your subscriptions from Feeder (`Settings → Import/Export → Export OPML`) and import the OPML file into Tide (`File → Import OPML` or `Cmd+I`). Nested folders are preserved automatically; no Feeder account or API is used.
+You can import subscriptions from any RSS reader that exports OPML (`File → Import OPML` or `Cmd+I`). Nested folders and feed URLs are preserved automatically, and no external account or API is required.
 
 ## Build on macOS (Conan 2 + CMake)
 

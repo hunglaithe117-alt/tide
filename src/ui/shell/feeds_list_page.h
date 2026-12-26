@@ -1,4 +1,4 @@
-// Feeder-parity Feeds & Folders list page: tabs "My feeds | My folders", tags and saved searches,
+// Feeds & Folders list page: tabs "My feeds | My folders", tags and saved searches,
 // unread counts, context menus, and drill-down into an ArticlePage.
 #pragma once
 

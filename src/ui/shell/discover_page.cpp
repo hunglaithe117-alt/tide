@@ -147,7 +147,7 @@ DiscoverPage::DiscoverPage(const AppContext& context, QWidget* parent)
         outer->addWidget(scroll, 1);
     }
 
-    // OPML import / export bar at bottom (Feeder parity).
+    // OPML import / export bar at bottom.
     auto* opmlBar = new QHBoxLayout;
     auto* importBtn = new QPushButton(tr("Import OPML..."), this);
     auto* exportBtn = new QPushButton(tr("Export as OPML..."), this);

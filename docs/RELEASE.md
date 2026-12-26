@@ -12,11 +12,11 @@ Tide is a free, local-first RSS / Atom / JSON Feed reader for macOS 15.0 or late
 - **Cross-platform macOS & Linux support:** Linux builds use XDG paths, Secret Service (`secret-tool`), `notify-send`, XDG autostart, and `spd-say`/`espeak-ng`. See `docs/LINUX.md` for dependencies, packaging (`.tar.gz`/`.deb`), and installation.
 - macOS integrations: app icon (`Tide.icns`), Keychain secret storage (`app.tide.reader`), Dock badge, notifications, login item, power management, and `tide://` deep links.
 
-## Migrating from Feeder
+## Importing Subscriptions (OPML)
 
-1. In Feeder, choose **Settings → Import/Export → Export OPML**.
-2. In Tide, import the exported `.opml` file via **File → Import OPML**.
-3. Nested folders and feed URLs are preserved locally. No Feeder account, token, or API is used.
+1. Export an `.opml` file from your current RSS reader.
+2. In Tide, import it via **File → Import OPML** (or `Cmd+I`).
+3. Nested folders and feed URLs are preserved locally. No external account, token, or API is used.
 
 ## Privacy Statement
 
@@ -85,7 +85,7 @@ tests/run_smoke.sh dist/Tide.app/Contents/MacOS/Tide
 - Full-text search is within its speed budget up to 100,000 posts only while there is memory to keep the library cached, and is over it at 200,000. Sorting by relevance considers only the newest 5,000 matching posts (see below).
 - A site that sends an incomplete certificate chain is refused, though a browser may accept it.
 - A server whose IPv6 address does not answer takes about 15 s longer the first time.
-- Not yet done: a VoiceOver walkthrough by a person, and the Feeder migration on a signed build.
+- Not yet done: a VoiceOver walkthrough by a person, and an OPML import test on a signed build.
 
 ## Rollback
 

@@ -16,7 +16,7 @@ Tide is a **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader f
 | **06** | [06-platform-macos-spec.md](06-platform-macos-spec.md) | Mockable C++ interfaces + ObjC++ `.mm` bridges (macOS) and CLI/XDG C++17 bridges (Linux, see [LINUX.md](../LINUX.md)) |
 | **07** | [07-rules-sources-output-spec.md](07-rules-sources-output-spec.md) | `RuleEngine`, `DuplicateFilter`, `BriefingService`, `DashboardService`, source adapters (YouTube, Mastodon, Bluesky, Telegram, Google News, HTML Scrape, iCal, IMAP), `OutboxWorker` (webhooks/Telegram/SMTP), `PublishService`, `AiService`, `SyncBackend` |
 | **08** | [08-testing-and-verification-spec.md](08-testing-and-verification-spec.md) | Catch2 + QtTest pyramid, adversarial XXE/XSS corpus, local `QTcpServer` fixtures, storage concurrency tests, 500-feed/200k-article benchmark harness, `libFuzzer` |
-| **09** | [09-feeder-parity-and-ui-reference.md](09-feeder-parity-and-ui-reference.md) | Final 3-zone icon-rail UI layout, extended parity features (CSV, SMTP, Telegram, iCal, AI rules, `--mcp`), and Browser extension entry points |
+| **09** | [09-ui-and-feature-reference.md](09-ui-and-feature-reference.md) | Final 3-zone icon-rail UI layout, extended features (CSV, SMTP, Telegram, iCal, AI rules, `--mcp`), and Browser extension entry points |
 
 ---
 

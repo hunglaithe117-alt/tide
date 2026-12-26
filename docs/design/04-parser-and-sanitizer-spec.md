@@ -166,4 +166,4 @@ Runs **asynchronously after** feed ingestion commits (never blocking `IngestPipe
 - [ ] XXE and billion-laughs payloads are rejected safely in < 50 ms with bounded memory.
 - [ ] `HtmlSanitizer` strips all XSS vectors (`<script>`, `on*`, `javascript:`, `data:text/html`, nested `<svg>`), runs completely off the GUI thread, and produces identical results under fuzzing with zero crashes.
 - [ ] `prepareHtmlForTextBrowser()` converts `<picture>`/`srcset`/`<video>`/`<audio>` into visible elements in `QTextBrowser`.
-- [ ] `OpmlService` round-trips a 3-level nested Feeder OPML file with zero data loss and deduplicates identical canonical URLs.
+- [ ] `OpmlService` round-trips a 3-level nested OPML file with zero data loss and deduplicates identical canonical URLs.

@@ -1,4 +1,4 @@
-// Feeder-parity Discover page: paste any URL/handle for autodiscovery, source adapter cards
+// Discover page: paste any URL/handle for autodiscovery, source adapter cards
 // grouped by Feeds / Social / More, plus OPML import and export.
 #pragma once
 

@@ -4,7 +4,7 @@ Tide is a local-first **macOS** and **Linux** RSS / Atom / JSON Feed reader writ
 
 ## Core Principle: No Tiers, No Paywalls, No Artificial Limits
 
-**Tide has no accounts, no plans, no tiers, no quotas, and no feature gates.** Every capability below is included for free and bounded only by local disk, memory, and polite network behavior. Subscriptions can be migrated directly from Feeder via OPML.
+**Tide has no accounts, no plans, no tiers, no quotas, and no feature gates.** Every capability below is included for free and bounded only by local disk, memory, and polite network behavior. Existing subscriptions can be imported from any reader via OPML.
 
 ## Complete Capability Matrix
 
@@ -41,15 +41,15 @@ Tide is a local-first **macOS** and **Linux** RSS / Atom / JSON Feed reader writ
 | **Platforms & Packaging** | macOS 15.0+ | Self-contained `Tide.app` (with `Tide.icns`), DMG packager (`scripts/package.sh`), Keychain, Dock badge, `SMAppService` login item, notarization script (`scripts/notarize.sh`) | Implemented |
 | | Linux | XDG paths, `secret-tool`, `notify-send`, XDG autostart, `spd-say`/`espeak-ng`, `.desktop` + `tide://` MIME, `.tar.gz`/`.deb` packager (`scripts/package_linux.sh`), user installer (`scripts/install_linux.sh`) | Implemented (unverified on a live Linux host) |
 
-## Migration Path from Feeder
+## Importing Subscriptions (OPML)
 
-1. Export OPML from Feeder (`Settings → Import/Export → Export OPML`).
+1. Export an `.opml` file from any RSS reader.
 2. Import the OPML file into Tide (`File → Import OPML…` or `Cmd+I`); nested folder hierarchy is preserved and initial fetches are paced at 20 feeds per batch.
-3. No Feeder account, credentials, or cloud API dependency exists anywhere in Tide.
+3. No external account, credentials, or cloud API dependency exists anywhere in Tide.
 
 ## True Non-Goals (Cloud SaaS Only)
 
-- Proprietary Feeder cloud sync API and accounts
+- Proprietary cloud sync APIs and accounts
 - Multi-user team workspaces, SSO, and billing/invoicing
 - Tide-hosted newsletter sending servers or Tide-hosted public web hosting (replaced locally by IMAP newsletter ingestion and static RSS/JSON/HTML export)
 - Mobile apps (desktop macOS & Linux focus)

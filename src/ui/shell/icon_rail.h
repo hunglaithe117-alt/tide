@@ -1,4 +1,4 @@
-// Feeder-parity 38 pt vertical icon rail: Home, Feeds, Discover, Settings.
+// 38 pt vertical icon rail: Home, Feeds, Discover, Settings.
 #pragma once
 
 #include <QHash>
