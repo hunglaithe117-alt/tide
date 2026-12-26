@@ -171,10 +171,9 @@ ThemeManager::ThemeManager(services::SettingsStore& settings, QObject* parent)
             [this](const QString& key, const QVariant&) {
                 if (key == QLatin1String("reading.theme")) apply();
             });
-    if (const QStyleHints* hints = QGuiApplication::styleHints()) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    if (const QStyleHints* hints = QGuiApplication::styleHints()) {
         connect(hints, &QStyleHints::colorSchemeChanged, this, [this] { apply(); });
-#endif
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         if (const QAccessibilityHints* a11y = hints->accessibility()) {
             connect(a11y, &QAccessibilityHints::contrastPreferenceChanged, this,
@@ -187,6 +186,7 @@ ThemeManager::ThemeManager(services::SettingsStore& settings, QObject* parent)
         }
 #endif
     }
+#endif
 }
 
 bool ThemeManager::isReducedMotion() const {

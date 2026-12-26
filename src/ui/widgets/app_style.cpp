@@ -79,7 +79,9 @@ void applyAppStyle(const Theme& theme) {
     palette.setColor(QPalette::ButtonText, theme.text);
     palette.setColor(QPalette::Highlight, theme.accent);
     palette.setColor(QPalette::HighlightedText, theme.onAccent);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
     palette.setColor(QPalette::Accent, theme.accent);
+#endif
     palette.setColor(QPalette::PlaceholderText, theme.muted);
     palette.setColor(QPalette::ToolTipBase, theme.text);
     palette.setColor(QPalette::ToolTipText, theme.surface);
