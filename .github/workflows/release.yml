@@ -1,0 +1,237 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.0). Leave empty to infer from CMakeLists.txt."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    name: Resolve Release Tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: resolve
+        shell: bash
+        run: |
+          cmake_version="$(python3 -c 'import re; t=open("CMakeLists.txt").read(); print(re.search(r"project\s*\(\s*tide\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)", t).group(1))')"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.tag }}" ]]; then
+            tag="${{ inputs.tag }}"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            tag="${{ github.ref_name }}"
+          else
+            tag="v${cmake_version}"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${cmake_version}" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: macOS 15 DMG
+    needs: meta
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          brew update
+          brew install qt cmake ninja conan
+
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-macos-15-${{ hashFiles('conanfile.py', 'conan/macos.profile') }}
+          restore-keys: |
+            conan-macos-15-
+
+      - name: Configure Conan & install dependencies
+        run: |
+          conan profile detect --force
+          conan install . -pr:h conan/macos.profile -of build -s build_type=Release --build=missing
+
+      - name: Build & test
+        run: |
+          cmake --preset conan-release
+          cmake --build --preset conan-release -j"$(sysctl -n hw.ncpu)"
+          ctest --preset conan-release --output-on-failure -E '^bench_quick$'
+
+      - name: Import signing certificate (if configured)
+        id: signing
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+        run: |
+          if [[ -n "$APPLE_CERT_P12_BASE64" && -n "$APPLE_SIGN_IDENTITY" ]]; then
+            KEYCHAIN="$RUNNER_TEMP/tide-signing.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+            security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+            security list-keychain -d user -s "$KEYCHAIN"
+            security default-keychain -s "$KEYCHAIN"
+            echo "$KEYCHAIN" > "$RUNNER_TEMP/tide-keychain-path"
+            rm -f "$RUNNER_TEMP/cert.p12"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package macOS DMG
+        env:
+          TIDE_SIGN_IDENTITY: ${{ steps.signing.outputs.signed == 'true' && secrets.APPLE_SIGN_IDENTITY || '' }}
+        run: ./scripts/package.sh
+
+      - name: Notarize DMG (if Developer ID credentials configured)
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          if [[ -n "$APPLE_NOTARY_APPLE_ID" && -n "$APPLE_NOTARY_TEAM_ID" && -n "$APPLE_NOTARY_PASSWORD" ]]; then
+            KEYCHAIN="$(cat "$RUNNER_TEMP/tide-keychain-path")"
+            xcrun notarytool store-credentials "tide-ci-notary" \
+              --keychain "$KEYCHAIN" \
+              --apple-id "$APPLE_NOTARY_APPLE_ID" \
+              --team-id "$APPLE_NOTARY_TEAM_ID" \
+              --password "$APPLE_NOTARY_PASSWORD"
+            ./scripts/notarize.sh "tide-ci-notary"
+          else
+            echo "Notarization secrets not set; skipping notarization."
+          fi
+
+      - name: Clean up temporary keychain
+        if: always() && steps.signing.outputs.signed == 'true'
+        run: rm -f "$RUNNER_TEMP/tide-signing.keychain-db"
+
+      - name: Upload macOS release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/Tide-*.dmg
+
+  build-linux:
+    name: Linux tar.gz & .deb
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config python3-pip \
+            qt6-base-dev qt6-tools-dev libgl1-mesa-dev libxkbcommon-dev \
+            sqlite3 dpkg-dev
+
+      - name: Install Conan 2
+        run: python3 -m pip install --break-system-packages "conan>=2,<3"
+
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-ubuntu-24.04-${{ hashFiles('conanfile.py', 'conan/linux.profile') }}
+          restore-keys: |
+            conan-ubuntu-24.04-
+
+      - name: Configure Conan & install dependencies
+        run: |
+          conan profile detect --force
+          conan install . -pr:h conan/linux.profile -of build/LinuxRelease -s build_type=Release --build=missing
+
+      - name: Build & test
+        run: |
+          cmake --preset linux-release
+          cmake --build --preset linux-release -j"$(nproc)"
+          ctest --preset linux-release --output-on-failure -E '^bench_quick$'
+
+      - name: Package Linux installers
+        run: ./scripts/package_linux.sh
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/Tide-*-linux-*.tar.gz
+            dist/tide_*.deb
+
+  build-extension:
+    name: Chrome Extension zip
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate & package Chrome extension
+        run: |
+          python3 -m json.tool extensions/tide-chrome/manifest.json > /dev/null
+          node --check extensions/tide-chrome/background.js
+          node --check extensions/tide-chrome/content.js
+          node --check extensions/tide-chrome/popup.js
+          mkdir -p dist
+          (cd extensions && zip -r "../dist/tide-chrome-extension-${{ needs.meta.outputs.version }}.zip" tide-chrome)
+
+      - name: Upload extension zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-extension
+          path: dist/tide-chrome-extension-*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [meta, build-macos, build-linux, build-extension]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release assets
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: Tide ${{ needs.meta.outputs.tag }}
+          generate_release_notes: true
+          files: release-assets/*
+          body: |
+            ### Downloads
+
+            - **macOS 15+ (Apple Silicon):** `Tide-*.dmg`
+              - If the DMG is marked `-unsigned` (no Apple Developer ID configured), right-click `Tide.app` → **Open** on first launch, or run `xattr -dr com.apple.quarantine /Applications/Tide.app`.
+            - **Linux (x86_64):**
+              - Debian/Ubuntu: `sudo apt install ./tide_*.deb`
+              - Any distro (user install to `~/.local`): extract `Tide-*-linux-x86_64.tar.gz` and run `./install_linux.sh`
+            - **Chrome Extension (Tide RSS Clipper):** `tide-chrome-extension-*.zip` (also bundled inside the macOS & Linux installers). Open **Tools → Chrome Extension...** inside Tide for guided setup.
+
+            Verify downloads with `SHA256SUMS.txt`.

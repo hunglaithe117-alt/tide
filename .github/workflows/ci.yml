@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Scripts, Schema & Extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install sqlite3 CLI
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends sqlite3
+
+      - name: Validate shell scripts
+        run: bash -n scripts/*.sh tests/run_smoke.sh
+
+      - name: Verify SQLite baseline schema
+        run: ./scripts/verify_schema.sh
+
+      - name: Validate Chrome extension manifest & JS syntax
+        run: |
+          python3 -m json.tool extensions/tide-chrome/manifest.json > /dev/null
+          node --check extensions/tide-chrome/background.js
+          node --check extensions/tide-chrome/content.js
+          node --check extensions/tide-chrome/popup.js
+
+      - name: Test content.js double-injection guard
+        run: |
+          node -e '
+          const fs = require("fs");
+          const vm = require("vm");
+          const code = fs.readFileSync("extensions/tide-chrome/content.js", "utf8");
+          let listeners = 0;
+          const ctx = {
+            console, URL, URLSearchParams, Date, Set, Map, setTimeout, clearTimeout,
+            location: { href: "https://example.com/", hostname: "example.com", pathname: "/", search: "" },
+            document: {
+              contentType: "text/html",
+              documentElement: { tagName: "HTML" },
+              title: "Example",
+              readyState: "complete",
+              querySelector: () => null,
+              querySelectorAll: (sel) => sel.includes("link") ? [{ getAttribute: (n) => n === "type" ? "application/rss+xml" : n === "href" ? "/feed.xml" : "Example RSS" }] : [],
+              getElementById: () => null,
+              body: null,
+            },
+            window: { addEventListener: () => {} },
+            MutationObserver: class { observe() {} },
+            chrome: {
+              runtime: {
+                id: "eojdfdhnlipeejekipgciaedpfciafam",
+                sendMessage: () => Promise.resolve({ ok: true }),
+                onMessage: { addListener: () => { listeners++; } },
+              },
+            },
+          };
+          ctx.globalThis = ctx;
+          vm.runInNewContext(code, ctx);
+          vm.runInNewContext(code, ctx);
+          if (listeners !== 1 || !ctx.__tideRssClipperInjected) {
+            throw new Error("double-injection guard failed: listeners=" + listeners);
+          }
+          console.log("content.js guard OK (listeners=" + listeners + ")");
+          '
+
+  macos:
+    name: macOS 15 (arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          brew update
+          brew install qt cmake ninja conan
+
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-macos-15-${{ hashFiles('conanfile.py', 'conan/macos.profile') }}
+          restore-keys: |
+            conan-macos-15-
+
+      - name: Configure Conan & install dependencies
+        run: |
+          conan profile detect --force
+          conan install . -pr:h conan/macos.profile -of build -s build_type=Release --build=missing
+
+      - name: Configure & build
+        run: |
+          cmake --preset conan-release
+          cmake --build --preset conan-release -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run tests
+        run: ctest --preset conan-release --output-on-failure -E '^bench_quick$'
+
+      - name: Package unsigned app & DMG
+        run: ./scripts/package.sh
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-macos-arm64
+          path: dist/Tide-*.dmg
+          retention-days: 7
+
+  linux:
+    name: Linux (Ubuntu 24.04 x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config python3-pip \
+            qt6-base-dev qt6-tools-dev libgl1-mesa-dev libxkbcommon-dev \
+            sqlite3 dpkg-dev
+
+      - name: Install Conan 2
+        run: python3 -m pip install --break-system-packages "conan>=2,<3"
+
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-ubuntu-24.04-${{ hashFiles('conanfile.py', 'conan/linux.profile') }}
+          restore-keys: |
+            conan-ubuntu-24.04-
+
+      - name: Configure Conan & install dependencies
+        run: |
+          conan profile detect --force
+          conan install . -pr:h conan/linux.profile -of build/LinuxRelease -s build_type=Release --build=missing
+
+      - name: Configure & build
+        run: |
+          cmake --preset linux-release
+          cmake --build --preset linux-release -j"$(nproc)"
+
+      - name: Run tests
+        run: ctest --preset linux-release --output-on-failure -E '^bench_quick$'
+
+      - name: Package Linux tarball & .deb
+        run: ./scripts/package_linux.sh
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-linux-x86_64
+          path: |
+            dist/Tide-*-linux-*.tar.gz
+            dist/tide_*.deb
+          retention-days: 7

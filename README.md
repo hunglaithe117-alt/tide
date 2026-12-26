@@ -1,5 +1,7 @@
 # Tide
 
+[![CI](https://github.com/hunglaithe117-alt/rss-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/hunglaithe117-alt/rss-reader/actions/workflows/ci.yml)
+
 A **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for **macOS** and **Linux**, written in C++17 with Qt 6.
 
 Tide has **no accounts, no tiers, no paywalls, and no artificial limits**: unlimited feeds, 1-minute minimum polling, configurable or unlimited retention, FTS5 full-text search across every stored article and note, nested folders, tags, rules & filters, duplicate grouping, full-text article extraction, daily briefing & local dashboard, text-to-speech, native source adapters (YouTube, Mastodon, Bluesky, Telegram, Google News, HTML scrape, IMAP newsletters), webhook integrations, static RSS/HTML publishing, opt-in BYO-key AI, optional self-hosted sync, and the **Tide RSS Clipper** Chrome extension.
@@ -68,6 +70,17 @@ conan install . -pr:h conan/linux.profile -of build/LinuxRelease -s build_type=R
 ./scripts/package_linux.sh
 ./scripts/install_linux.sh
 ```
+
+## Releases (CI/CD)
+
+Prebuilt installers (macOS `.dmg`, Linux `.tar.gz` & `.deb`, Chrome extension `.zip`, and `SHA256SUMS.txt`) are built and published automatically by GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) when a `v*` tag is pushed or the **Release** workflow is triggered manually:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+For signed and notarized macOS releases, configure the repository secrets `APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_SIGN_IDENTITY`, `APPLE_NOTARY_APPLE_ID`, `APPLE_NOTARY_TEAM_ID`, and `APPLE_NOTARY_PASSWORD`; without them, CI publishes an ad-hoc signed `-unsigned.dmg`.
 
 ## License
 
