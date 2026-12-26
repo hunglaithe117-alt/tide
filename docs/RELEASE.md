@@ -132,8 +132,7 @@ Measured 2026-12-26:
 | Resident memory | 154 MB | 178 MB | 500 MB |
 
 On 200,000 posts, off screen with the data cached, the first list is painted in 337–615 ms
-(budget 1,500) and the list scrolls at worst 8.5 ms a frame (budget 16). See
-`phases/DECISIONS.md` D-023, D-026 and D-027.
+(budget 1,500) and the list scrolls at worst 8.5 ms a frame (budget 16).
 
 ## License & Source Code
 
