@@ -86,7 +86,8 @@ bool StorageThread::enqueue(std::unique_ptr<StorageCommand> command) {
             // queue lock held, because the promise destructor runs continuations.
             return false;
         }
-        pushLocked(command->priority(), std::chrono::milliseconds{0}, std::move(command));
+        const StoragePriority priority = command->priority();
+        pushLocked(priority, std::chrono::milliseconds{0}, std::move(command));
     }
     workCv_.notify_all();
     return true;

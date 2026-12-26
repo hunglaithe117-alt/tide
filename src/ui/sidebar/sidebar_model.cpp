@@ -482,7 +482,8 @@ void SidebarModel::applyFoldersAndFeedsDiff(const QVector<Folder>& nextFolders,
     QHash<qint64, Feed> targetFeeds;
     for (Feed f : nextFeeds) {
         if (f.folderId && !targetFolders.contains(*f.folderId)) f.folderId = std::nullopt;
-        targetFeeds.insert(f.id, std::move(f));
+        const qint64 id = f.id;
+        targetFeeds.insert(id, std::move(f));
     }
 
     // Build target sibling order maps (position, alphabetical tiebreak, id).
