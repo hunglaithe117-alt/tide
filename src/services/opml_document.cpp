@@ -265,7 +265,7 @@ QByteArray serializeOpml(const OpmlDocument& document) {
     writer.writeTextElement(QStringLiteral("title"), xmlSafe(document.title));
     if (document.createdAt > 0) {
         const QDateTime created =
-            QDateTime::fromSecsSinceEpoch(document.createdAt, QTimeZone(QTimeZone::UTC));
+            QDateTime::fromSecsSinceEpoch(document.createdAt, QTimeZone::utc());
         writer.writeTextElement(
             QStringLiteral("dateCreated"),
             QLocale::c().toString(created, QStringLiteral("ddd, dd MMM yyyy HH:mm:ss")) +

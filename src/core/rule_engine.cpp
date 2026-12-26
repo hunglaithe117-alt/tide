@@ -67,7 +67,11 @@ Verdict matchRegex(const QRegularExpression& regex, const QString& text) {
     qsizetype length = std::min(text.size(), kRuleRegexSubjectLimit);
     // Half a surrogate pair is invalid UTF-16, which PCRE2 refuses to match at all.
     if (length < text.size() && text.at(length - 1).isHighSurrogate()) --length;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     const QRegularExpressionMatch match = regex.matchView(QStringView(text).left(length));
+#else
+    const QRegularExpressionMatch match = regex.match(text.left(length));
+#endif
     if (!match.isValid()) return Verdict::Failed;
     return verdictOf(match.hasMatch());
 }

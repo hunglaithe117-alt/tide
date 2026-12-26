@@ -23,7 +23,7 @@ std::optional<qint64> parseRetryAfter(const QByteArray& header, qint64 nowEpochS
     QDateTime date = QLocale::c().toDateTime(QString::fromLatin1(value),
                                              QStringLiteral("ddd, dd MMM yyyy HH:mm:ss 'GMT'"));
     if (!date.isValid()) return std::nullopt;
-    date.setTimeZone(QTimeZone::UTC);
+    date.setTimeZone(QTimeZone::utc());
     return std::max<qint64>(0, date.toSecsSinceEpoch() - nowEpochSeconds);
 }
 

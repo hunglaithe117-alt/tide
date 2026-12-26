@@ -44,7 +44,7 @@ void mustMatch(const QString& expression) {
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     tide::core::SearchParseContext context;
     context.now = 1'800'000'000;
-    context.zone = QTimeZone(QTimeZone::UTC);
+    context.zone = QTimeZone::utc();
     const tide::core::SearchQuery query = tide::core::parseSearchQuery(
             QString::fromUtf8(reinterpret_cast<const char*>(data), static_cast<qsizetype>(size)),
             context);

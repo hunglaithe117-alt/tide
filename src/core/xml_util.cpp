@@ -63,10 +63,19 @@ SaxState& stateOf(void* context) {
 // element content, even in recovery mode: one stray "&nbsp;" would strip the markup from the rest
 // of the feed. Clearing the flag keeps those references; the limit checks do not depend on it.
 void keepReferencesAfterError(void* context) {
+#if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
     static_cast<xmlParserCtxt*>(context)->wellFormed = 1;
+#if defined(__clang__)
 #pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 }
 
 void onStartElement(void* context, const xmlChar* name, const xmlChar* prefix, const xmlChar* uri,

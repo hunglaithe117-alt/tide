@@ -233,7 +233,11 @@ QString condenseHtml(const QString& html, qsizetype maxChars) {
         out += closing ? QStringLiteral("</") : QStringLiteral("<");
         out += name;
         if (!closing) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
             auto matches = keptAttribute.globalMatchView(tag.left(4096));
+#else
+            auto matches = keptAttribute.globalMatch(tag.left(4096));
+#endif
             while (matches.hasNext()) out += matches.next().captured(0).simplified().prepend(QLatin1Char(' '));
         }
         out += QLatin1Char('>');

@@ -439,7 +439,7 @@ std::optional<qint64> parseDate(const QByteArray& value) {
                      std::min(match.captured(6).toInt(), 59));
     const std::optional<int> offset = zoneOffset(match.captured(7));
     if (!date.isValid() || !time.isValid() || !offset) return std::nullopt;
-    const qint64 seconds = QDateTime(date, time, QTimeZone::UTC).toSecsSinceEpoch() - *offset;
+    const qint64 seconds = QDateTime(date, time, QTimeZone::utc()).toSecsSinceEpoch() - *offset;
     return seconds > 0 ? std::optional<qint64>(seconds) : std::nullopt;
 }
 

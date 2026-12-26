@@ -457,7 +457,7 @@ TEST_CASE("SidebarModel midnight tick with injected clock updates Today without 
         makeFeed(QStringLiteral("https://clock.example.test/rss"), QStringLiteral("Clock")));
 
     // Day 1: 2025-06-15 23:55:00 UTC.
-    const QTimeZone utc(QTimeZone::UTC);
+    const QTimeZone utc = QTimeZone::utc();
     std::atomic<qint64> fakeNow{
         QDateTime(QDate(2025, 6, 15), QTime(23, 55, 0), utc).toSecsSinceEpoch()};
 

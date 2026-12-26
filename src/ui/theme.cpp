@@ -1,8 +1,11 @@
 #include "ui/theme.h"
 
-#include <QAccessibilityHints>
 #include <QGuiApplication>
+#include <QPalette>
 #include <QStyleHints>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+#include <QAccessibilityHints>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -131,21 +134,25 @@ Theme Theme::highContrast(const Theme& base) {
 
 bool ThemeManager::reducedMotion() {
     if (gReducedMotionOverride.has_value()) return *gReducedMotionOverride;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
     if (const QStyleHints* hints = QGuiApplication::styleHints()) {
         if (const QAccessibilityHints* a11y = hints->accessibility()) {
             return a11y->motionPreference() == Qt::MotionPreference::ReducedMotion;
         }
     }
+#endif
     return false;
 }
 
 bool ThemeManager::highContrastPreferred() {
     if (gHighContrastOverride.has_value()) return *gHighContrastOverride;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     if (const QStyleHints* hints = QGuiApplication::styleHints()) {
         if (const QAccessibilityHints* a11y = hints->accessibility()) {
             return a11y->contrastPreference() == Qt::ContrastPreference::HighContrast;
         }
     }
+#endif
     return false;
 }
 
@@ -165,14 +172,20 @@ ThemeManager::ThemeManager(services::SettingsStore& settings, QObject* parent)
                 if (key == QLatin1String("reading.theme")) apply();
             });
     if (const QStyleHints* hints = QGuiApplication::styleHints()) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         connect(hints, &QStyleHints::colorSchemeChanged, this, [this] { apply(); });
+#endif
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
         if (const QAccessibilityHints* a11y = hints->accessibility()) {
             connect(a11y, &QAccessibilityHints::contrastPreferenceChanged, this,
                     [this] { apply(); });
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
             connect(a11y, &QAccessibilityHints::motionPreferenceChanged, this, [this] {
                 refreshAccessibility();
             });
+#endif
         }
+#endif
     }
 }
 
@@ -193,7 +206,11 @@ void ThemeManager::apply() {
     QString wanted = settings_.value(QStringLiteral("reading.theme")).toString();
     if (wanted != QLatin1String("light") && wanted != QLatin1String("dark")
         && wanted != QLatin1String("sepia")) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+#else
+        const bool dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
+#endif
         wanted = dark ? QStringLiteral("dark") : QStringLiteral("light");
     }
     const bool hc = highContrastPreferred();

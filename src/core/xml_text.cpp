@@ -131,11 +131,20 @@ QString decodeEntityName(QStringView name) {
     }
     if (name == QLatin1String("apos")) return QStringLiteral("'");
     const QByteArray utf8 = name.toUtf8();
+#if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
     const htmlEntityDesc* entity =
         htmlEntityLookup(reinterpret_cast<const xmlChar*>(utf8.constData()));
+#if defined(__clang__)
 #pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
     return entity == nullptr ? QString() : codePointToString(entity->value);
 }
 

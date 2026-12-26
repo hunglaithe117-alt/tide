@@ -39,7 +39,7 @@ QString webUrl(const QString& text) {
 }
 
 QString isoDate(qint64 epochSeconds) {
-    return QDateTime::fromSecsSinceEpoch(epochSeconds, QTimeZone::UTC).toString(Qt::ISODate);
+    return QDateTime::fromSecsSinceEpoch(epochSeconds, QTimeZone::utc()).toString(Qt::ISODate);
 }
 
 // Escapes `text` and stops before the result exceeds `limit`. Cutting afterwards could leave half

@@ -130,7 +130,7 @@ QByteArray encodedHeader(const QByteArray& name, const QString& value) {
 }
 
 QString rfc5322Date(qint64 epochSeconds) {
-    return QLocale::c().toString(QDateTime::fromSecsSinceEpoch(epochSeconds, QTimeZone::UTC),
+    return QLocale::c().toString(QDateTime::fromSecsSinceEpoch(epochSeconds, QTimeZone::utc()),
                                  QStringLiteral("ddd, dd MMM yyyy HH:mm:ss")) +
            QStringLiteral(" +0000");
 }
