@@ -94,7 +94,16 @@ std::optional<qint64> findDate(const QString& text, const QString& format) {
         const qsizetype length = format.split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
         for (qsizetype i = 0; i + length <= words.size(); ++i) {
             const QString candidate = words.mid(i, length).join(QLatin1Char(' '));
-            if (const auto date = epochOf(english.toDate(candidate, format, 2000))) return date;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+            const QDate parsed = english.toDate(candidate, format, 2000);
+#else
+            QDate parsed = english.toDate(candidate, format);
+            if (parsed.isValid() && parsed.year() < 2000
+                && !format.contains(QLatin1String("yyyy"))) {
+                parsed = parsed.addYears(100);
+            }
+#endif
+            if (const auto date = epochOf(parsed)) return date;
         }
     }
     if (const auto date = parseFeedDate(trimmed)) return date;

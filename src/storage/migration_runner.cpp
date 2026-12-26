@@ -42,7 +42,7 @@ void rollbackIfOpen(sqlite3* db) {
 
 }  // namespace
 
-QSpan<const Migration> defaultMigrations() {
+MigrationView defaultMigrations() {
     // Built once per process. The table's construction registers the bundle itself, so a caller
     // that asks for the migrations before any Database::open() still reads the compiled-in SQL
     // instead of freezing an empty QByteArray for the rest of the process. The order here is the
@@ -62,7 +62,7 @@ QSpan<const Migration> defaultMigrations() {
     return table;
 }
 
-MigrationRunner::MigrationRunner(QSpan<const Migration> migrations)
+MigrationRunner::MigrationRunner(MigrationView migrations)
     : migrations_(migrations) {}
 
 std::optional<StorageError> MigrationRunner::run(Database& db) const {
@@ -74,7 +74,7 @@ std::optional<StorageError> MigrationRunner::run(Database& db) const {
 
     // Validate before touching the database: a duplicate or unsorted version would apply
     // migrations in an order nobody tested.
-    for (qsizetype index = 0; index < migrations_.size(); ++index) {
+    for (std::size_t index = 0; index < migrations_.size(); ++index) {
         const Migration& migration = migrations_[index];
         const QString name = migration.name != nullptr ? QString::fromLatin1(migration.name)
                                                        : QStringLiteral("<unnamed>");

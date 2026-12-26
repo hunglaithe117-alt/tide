@@ -34,11 +34,16 @@ QString linkedTextHtml(const QString& text) {
     while (matches.hasNext()) {
         const QRegularExpressionMatch match = matches.next();
         linked += QStringView(html).mid(position, match.capturedStart() - position);
-        linked += QLatin1String("<a href=\"") + match.capturedView() + QLatin1String("\">")
-                  + match.capturedView() + QLatin1String("</a>");
+        const QStringView url = match.capturedView();
+        linked += QLatin1String("<a href=\"");
+        linked += url;
+        linked += QLatin1String("\">");
+        linked += url;
+        linked += QLatin1String("</a>");
         position = match.capturedEnd();
     }
-    return linked + QStringView(html).mid(position);
+    linked += QStringView(html).mid(position);
+    return linked;
 }
 
 }  // namespace tide::core

@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
-#include <QSpan>
 #include <QTemporaryDir>
 
 #include <array>
@@ -51,7 +50,7 @@ int schemaVersionOf(Database& db) {
 
 // Deliberately runs during static initialization, when the static library's qrc initializer
 // has not run yet.
-const QSpan<const tide::storage::Migration> kStartupMigrations =
+const tide::storage::MigrationView kStartupMigrations =
         tide::storage::defaultMigrations();
 
 TEST_CASE("test_migration_table_is_usable_before_any_database_open", "[migration]") {
