@@ -1,39 +1,39 @@
 # Tide RSS Clipper (Chrome Extension)
 
-Extension Manifest V3 tự động quét RSS / Atom / JSON Feed / YouTube / Reddit / GitHub trên trang web bạn đang xem và thêm thẳng vào Tide — **kể cả khi ứng dụng desktop chưa mở** (hỗ trợ cả **macOS** và **Linux**).
+Manifest V3 Chrome extension that automatically detects RSS, Atom, JSON Feed, YouTube, Reddit, and GitHub feeds on any webpage and adds them straight to Tide — **even when the desktop app is closed** (supports both **macOS** and **Linux**).
 
-- **Extension ID cố định:** `eojdfdhnlipeejekipgciaedpfciafam`
+- **Pinned Extension ID:** `eojdfdhnlipeejekipgciaedpfciafam`
 - **Native Messaging Host:** `app.tide.reader`
 
-## Cách cài đặt
+## Installation
 
-1. Cài đặt Native Messaging Helper (chỉ cần chạy 1 lần):
+1. Install the Native Messaging helper (one-time setup):
    ```sh
    scripts/install_chrome_host.sh
    ```
-   *(Hoặc trong app Tide: **Tools → Chrome Extension... → Set up for Chrome**.)*
+   *(Or from inside Tide: **Tools → Chrome Extension... → Set up for Chrome**.)*
 
-2. Mở Chrome và truy cập `chrome://extensions/`.
-3. Bật **Developer mode** (góc trên bên phải).
-4. Bấm **Load unpacked** (hoặc kéo-thả thư mục) và chọn:
-   - `extensions/tide-chrome` trong repo này, hoặc
+2. Open Chrome and navigate to `chrome://extensions/`.
+3. Enable **Developer mode** (top-right corner).
+4. Click **Load unpacked** (or drag and drop the folder) and choose:
+   - `extensions/tide-chrome` in this repository, or
    - macOS: `Tide.app/Contents/Resources/chrome-extension`
-   - Linux: `~/.local/share/tide/chrome-extension` (hoặc `/usr/share/tide/chrome-extension`)
-5. Ghim icon **Tide** lên thanh công cụ Chrome.
+   - Linux: `~/.local/share/tide/chrome-extension` (or `/usr/share/tide/chrome-extension`)
+5. Pin the **Tide** icon to the Chrome toolbar.
 
-## Cách hoạt động
+## How It Works
 
-- Khi bạn duyệt web, `content.js` tự động tìm:
-  - Thẻ `<link rel="alternate">` chuẩn RSS / Atom / JSON Feed
-  - Trang XML/Atom feed mở trực tiếp
-  - Kênh & playlist YouTube, subreddit Reddit, releases & commits của repo GitHub
-  - Các đường dẫn feed phổ biến trên cùng domain
-- Số lượng feed phát hiện được hiện ngay trên badge của icon Tide.
-- **Nếu Tide đang mở:** extension gửi RPC qua IPC socket (`QLocalServer`) -> sidebar cập nhật ngay lập tức và app tải bài viết mới ngay.
-- **Nếu Tide đang đóng:** extension gọi `Tide --native-host` (headless, không bật cửa sổ, không giữ khoá DB sau khi trả lời) -> lưu thẳng vào `tide.db`, lần mở app tiếp theo sẽ tự tải bài mới.
-- **Nếu chưa cài helper:** popup vẫn hỗ trợ fallback qua đường dẫn `tide://subscribe?url=...`.
+- As you browse, `content.js` automatically detects:
+  - Standard `<link rel="alternate">` RSS / Atom / JSON Feed tags
+  - Direct XML/Atom/JSON Feed pages opened in Chrome
+  - YouTube channels & playlists, Reddit subreddits & post pages, and GitHub repo releases & commits
+  - Common feed paths on the same domain
+- The number of detected feeds is displayed on the Tide toolbar badge.
+- **When Tide is running:** the extension sends an RPC request over the local IPC socket (`QLocalServer`) so the sidebar updates immediately and the app starts fetching right away.
+- **When Tide is closed:** the extension invokes `Tide --native-host` (headless, no window opened, releases the DB lock immediately after responding) and writes directly to `tide.db` so new posts are fetched on next launch.
+- **Without the helper installed:** the popup falls back to `tide://subscribe?url=...` deep links.
 
-## Gỡ cài đặt helper
+## Uninstall Helper
 
 ```sh
 scripts/install_chrome_host.sh --uninstall
