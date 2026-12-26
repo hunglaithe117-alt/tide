@@ -29,12 +29,24 @@ diff <(tail -n +10 "$MIGRATION") "$SCHEMA" > /dev/null \
   || fail "migration body differs from docs/schema.sql (only the 9-line header may differ)"
 ok "migration body identical to docs/schema.sql"
 
+# Prefer a sqlite3 binary with FTS5 enabled (macOS system sqlite3 may omit FTS5; Homebrew's
+# keg-only sqlite formula includes it).
+SQLITE3="sqlite3"
+if [ "$("$SQLITE3" :memory: "SELECT sqlite_compileoption_used('ENABLE_FTS5');" 2>/dev/null || echo 0)" != "1" ]; then
+  for candidate in /opt/homebrew/opt/sqlite/bin/sqlite3 /usr/local/opt/sqlite/bin/sqlite3; do
+    if [ -x "$candidate" ] && [ "$("$candidate" :memory: "SELECT sqlite_compileoption_used('ENABLE_FTS5');" 2>/dev/null || echo 0)" = "1" ]; then
+      SQLITE3="$candidate"
+      break
+    fi
+  done
+fi
+
 # Both pragmas are per-connection, and both are load-bearing here:
 #   foreign_keys   — the cascade checks prove ON DELETE CASCADE actually fires
 #   trusted_schema — Apple's sqlite3 defaults it OFF, and the article_fts triggers are then
 #                    rejected with "unsafe use of virtual table" (the app checks it at startup)
 run() {
-  sqlite3 -bail -cmd "PRAGMA foreign_keys = ON;" -cmd "PRAGMA trusted_schema = ON;" "$DB" "$@"
+  "$SQLITE3" -bail -cmd "PRAGMA foreign_keys = ON;" -cmd "PRAGMA trusted_schema = ON;" "$DB" "$@"
 }
 expect_ok()   { if ! out="$("$@" 2>&1)"; then fail "$* -> $out"; fi; }
 expect_fail() {
@@ -53,7 +65,7 @@ run "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout
   echo "BEGIN IMMEDIATE;"
   echo ".read $MIGRATION"
   echo "COMMIT;"
-} | sqlite3 -bail "$DB" || fail "migration did not apply"
+} | "$SQLITE3" -bail "$DB" || fail "migration did not apply"
 
 [ "$(run "SELECT value FROM meta WHERE key='schema_version';")" = "1" ] \
   || fail "schema_version is not 1"

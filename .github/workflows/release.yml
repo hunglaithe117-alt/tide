@@ -47,7 +47,7 @@ jobs:
       - name: Install build dependencies
         run: |
           brew update
-          brew install qt cmake ninja conan
+          brew install qt cmake ninja conan sqlite
 
       - name: Cache Conan packages
         uses: actions/cache@v4

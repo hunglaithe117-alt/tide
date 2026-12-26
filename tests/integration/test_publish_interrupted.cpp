@@ -136,10 +136,18 @@ TEST_CASE("a process killed while writing leaves the previous feed.xml", "[publi
     INFO(child.readAllStandardOutput().toStdString());
     REQUIRE(child.exitStatus() == QProcess::CrashExit);
 
-    // It did die in the middle of the write: the unfinished temporary file is still there.
+    // On filesystems without O_TMPFILE, the unfinished temporary file is still there (<= 100 KB).
+    // On Linux filesystems supporting O_TMPFILE (e.g. ext4), QSaveFile uses an unnamed inode that
+    // the kernel reaps on SIGKILL, leaving 0 entries while preserving feed.xml intact.
     const QStringList left = QDir(out.path()).entryList({QStringLiteral("feed.xml.*")}, QDir::Files);
+#if defined(Q_OS_LINUX)
+    REQUIRE(left.size() <= 1);
+#else
     REQUIRE(left.size() == 1);
-    CHECK(QFileInfo(out.filePath(left.first())).size() <= qint64{kFileSizeLimit});
+#endif
+    if (!left.isEmpty()) {
+        CHECK(QFileInfo(out.filePath(left.first())).size() <= qint64{kFileSizeLimit});
+    }
     CHECK(contentsOf(feedPath) == kPrevious);
 }
 
