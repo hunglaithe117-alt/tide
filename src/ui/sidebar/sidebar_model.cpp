@@ -1,3 +1,4 @@
+#include "core/ready_future.h"
 #include "ui/sidebar/sidebar_model.h"
 
 #include <QCoreApplication>
@@ -1591,7 +1592,7 @@ QFuture<services::LibraryResult> SidebarModel::moveFolder(qint64 folderId,
     // Pre-write cycle, depth, and duplicate-name check before touching SQLite (T5.1 #2).
     const MoveValidation check = validateFolderMove(folderId, targetParentId);
     if (!check.valid) {
-        return QtFuture::makeReadyValueFuture(services::LibraryResult{check.reason, 0, false});
+        return core::makeReadyFuture(services::LibraryResult{check.reason, 0, false});
     }
 
     return engine_.submit(
@@ -1755,11 +1756,11 @@ QFuture<services::LibraryResult> SidebarModel::updateSavedSearch(
     const QString cleanName = search.name.simplified();
     const QString cleanQuery = search.query.trimmed();
     if (cleanName.isEmpty()) {
-        return QtFuture::makeReadyValueFuture(
+        return core::makeReadyFuture(
             services::LibraryResult{tr("Enter a name for the saved search."), 0, false});
     }
     if (cleanQuery.isEmpty()) {
-        return QtFuture::makeReadyValueFuture(
+        return core::makeReadyFuture(
             services::LibraryResult{tr("Enter a search query."), 0, false});
     }
     storage::SavedSearch updated = search;

@@ -1,3 +1,4 @@
+#include "core/ready_future.h"
 #include "services/opml_service.h"
 
 #include <QDateTime>
@@ -299,7 +300,7 @@ QFuture<ImportReport> OpmlService::startImport(qint64 nowEpoch, Parse parse) {
         if (!parsed.ok()) {
             ImportReport report;
             report.error = parsed.error;
-            return QtFuture::makeReadyValueFuture(report);
+            return core::makeReadyFuture(report);
         }
         return engine->submit(StoragePriority::Background, [parsed, now](StorageContext& context) {
             return applyImport(context, parsed, now);

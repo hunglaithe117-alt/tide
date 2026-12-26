@@ -1,5 +1,6 @@
 // AI rules against a local chat endpoint: saving them, asking the model only when it matters,
 // applying the answer, the daily limit and bad replies.
+#include "core/ready_future.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDate>
@@ -77,7 +78,7 @@ struct Harness {
             storage.engine(), storage.settings(), ai,
             [this](QVector<AiRuleHit> hits) {
                 if (applyWorks) applied += hits;
-                return QtFuture::makeReadyValueFuture(applyWorks);
+                return core::makeReadyFuture(applyWorks);
             },
             options);
         REQUIRE(test::waitFor([this] { return cursor() >= 0; }, 5'000 * test::kTimeScale));

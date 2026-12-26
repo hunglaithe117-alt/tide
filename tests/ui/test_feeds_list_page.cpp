@@ -1,5 +1,6 @@
 // FeedsListPage: the two tabs, what each row shows, opening a row, the context menu actions, and
 // the drill-down page it leads to.
+#include "core/ready_future.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QAccessible>
@@ -385,7 +386,7 @@ TEST_CASE("Refresh feed asks the scheduler for that feed only", "[feeds_list]") 
     // Nothing leaves this process: the scheduler's transport is replaced.
     struct NoIngest final : services::IFeedIngestor {
         QFuture<services::IngestOutcome> ingest(services::IngestJob) override {
-            return QtFuture::makeReadyValueFuture(services::IngestOutcome{});
+            return core::makeReadyFuture(services::IngestOutcome{});
         }
     } ingestor;
     net::HttpFetcher fetcher;
@@ -393,7 +394,7 @@ TEST_CASE("Refresh feed asks the scheduler for that feed only", "[feeds_list]") 
     services::SchedulerOptions options;
     options.transport = [&](const Feed& feed, const net::FetchRequest&) {
         fetched.append(feed.id);
-        return QtFuture::makeReadyValueFuture(net::FetchResult{});
+        return core::makeReadyFuture(net::FetchResult{});
     };
     services::FetchScheduler scheduler(f.storage.engine(), fetcher, f.storage.settings(), ingestor,
                                        nullptr, options);

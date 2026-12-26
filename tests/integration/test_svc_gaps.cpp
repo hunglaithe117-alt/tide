@@ -1,5 +1,6 @@
 // Gaps found by the record check: video descriptions, IMAP sign-in hints, and secrets that must
 // leave with their feed. Everything is local: fixtures on 127.0.0.1 and an in-memory Keychain.
+#include "core/ready_future.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QHash>
@@ -43,7 +44,7 @@ public:
     QFuture<services::IngestOutcome> ingest(services::IngestJob) override {
         services::IngestOutcome outcome;
         outcome.ok = true;
-        return QtFuture::makeReadyValueFuture(outcome);
+        return core::makeReadyFuture(outcome);
     }
 };
 

@@ -1,3 +1,4 @@
+#include "core/ready_future.h"
 #include "services/library.h"
 
 #include <QCoreApplication>
@@ -63,7 +64,7 @@ QFuture<LibraryResult> change(storage::StorageEngine& engine, Body body,
 }
 
 QFuture<LibraryResult> refused(const QString& error) {
-    return QtFuture::makeReadyValueFuture(LibraryResult{error, 0, false});
+    return core::makeReadyFuture(LibraryResult{error, 0, false});
 }
 
 QString placeError(storage::PlaceResult result) {

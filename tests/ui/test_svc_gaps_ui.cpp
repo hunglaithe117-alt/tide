@@ -1,4 +1,5 @@
 // Listen without text, the unknown source kind notice, and the refresh indicator.
+#include "core/ready_future.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QLabel>
@@ -41,7 +42,7 @@ public:
     QFuture<services::IngestOutcome> ingest(services::IngestJob) override {
         services::IngestOutcome outcome;
         outcome.ok = true;
-        return QtFuture::makeReadyValueFuture(outcome);
+        return core::makeReadyFuture(outcome);
     }
 };
 

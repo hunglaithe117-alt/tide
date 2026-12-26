@@ -1,6 +1,7 @@
 // Behaviour found missing by the plan audit: window placement, refreshing the feed in view, the
 // empty list, search order and feedback, coming back to where one was, saved search actions, deep
 // links, feed diagnostics, source forms, rule match counts, keyboard order and contrast.
+#include "core/ready_future.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include <QAction>
@@ -132,7 +133,7 @@ QAction* menuAction(QMenu& menu, const QString& name) {
 
 struct NoIngest final : services::IFeedIngestor {
     QFuture<services::IngestOutcome> ingest(services::IngestJob) override {
-        return QtFuture::makeReadyValueFuture(services::IngestOutcome{});
+        return core::makeReadyFuture(services::IngestOutcome{});
     }
 };
 
@@ -195,7 +196,7 @@ TEST_CASE("refresh current fetches only the feed in view", "[audit_ui]") {
     services::SchedulerOptions options;
     options.transport = [&](const Feed& feed, const net::FetchRequest&) {
         fetched.append(feed.id);
-        return QtFuture::makeReadyValueFuture(net::FetchResult{});
+        return core::makeReadyFuture(net::FetchResult{});
     };
     services::FetchScheduler scheduler(world.storage.engine(), fetcher, world.storage.settings(),
                                        ingestor, nullptr, options);

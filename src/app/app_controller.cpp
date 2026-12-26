@@ -11,6 +11,7 @@
 
 #include "core/discovery_links.h"
 #include "core/log.h"
+#include "core/ready_future.h"
 #include "net/http_fetcher.h"
 #if defined(Q_OS_MACOS)
 #include "platform/mac/mac_bridges.h"
@@ -215,7 +216,7 @@ bool AppController::start(QString* error) {
             for (const services::AiRuleHit& hit : hits) {
                 writes.append(ingest_->applyRuleOutcome({hit.articleId}, hit.outcome));
             }
-            if (writes.isEmpty()) return QtFuture::makeReadyValueFuture(true);
+            if (writes.isEmpty()) return core::makeReadyFuture(true);
             return QtFuture::whenAll(writes.begin(), writes.end())
                 .then([](const QList<QFuture<std::optional<QVector<qint64>>>>& done) {
                     // False makes AiRules try this page again instead of moving past it.
