@@ -1,13 +1,12 @@
-// 01 §6 — a URL that reaches a log record has been through core::logUrl(), and that helper
-// removes userinfo, credential query values and webhook paths. Secrets here are distinctive
-// substrings, so a leak is a failing assertion rather than a review judgement.
+// A URL that reaches a log record has been through core::logUrl(), which removes userinfo,
+// credential query values and webhook paths. Secrets here are distinctive substrings, so a leak
+// is a failing assertion.
 //
-// The last case is a lint aid, not a proof: it flags obvious "logger->…(url)" call sites and
-// lists them, so the reviewer sees the candidate rather than trusting a grep.
+// The last case is a source lint, not a proof: it fails on obvious "logger->…(url)" call sites.
 //
-// The sink-location cases run the shipped executable in a throwaway HOME and TIDE_LOG_DIR:
-// `--smoke` must not write the user's log (01 §4.2), and a normal start must honour the
-// override with the mandated pattern (01 §6) even after a second init().
+// The sink-location cases run the shipped executable with a temporary HOME and TIDE_LOG_DIR:
+// `--smoke` must not write the user's log, and a normal start must honour the override and keep
+// the log pattern even after a second init().
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDir>
@@ -45,7 +44,6 @@ std::shared_ptr<spdlog::logger> capturingLogger(std::ostringstream* stream) {
 QString captureUrl(const QUrl& url, const char* context = "fetch") {
     std::ostringstream stream;
     tide::core::logUrl(capturingLogger(&stream), spdlog::level::info, context, url);
-    // The pattern formatter appends its end-of-line; the record itself is the rest.
     return QString::fromStdString(stream.str()).trimmed();
 }
 
@@ -55,7 +53,7 @@ QString captureUrl(const QString& url) {
     return QString::fromStdString(stream.str()).trimmed();
 }
 
-// A log call this lint cannot verify by reading one line: a logger call that mentions a URL.
+// A logger call that mentions a URL, judged from one line.
 bool looksLikeLoggingAUrl(const QString& line) {
     static const QRegularExpression logCall(
         QStringLiteral(R"((\b\w*(logger|log|LOG)\s*->)|(\bSPDLOG_[A-Z]+\s*\())"));
@@ -64,9 +62,9 @@ bool looksLikeLoggingAUrl(const QString& line) {
     return logCall.match(line).hasMatch() && urlToken.match(line).hasMatch();
 }
 
-// One launch of the built executable with the environment its contract talks about: HOME and
-// TIDE_LOG_DIR point into a sandbox, and the Qt plugin paths of this test process are dropped
-// (a build-tree app resolves Qt through its bundle rpath).
+// Runs the built executable with HOME and TIDE_LOG_DIR pointing into a sandbox. This test
+// process's Qt plugin paths are dropped because a build-tree app resolves Qt through its bundle
+// rpath.
 struct RunResult {
     int exitCode = -1;  // -1 for a crash or a timeout.
     QByteArray stderrText;
@@ -117,14 +115,13 @@ TEST_CASE("test_logger_init_reapplies_the_mandated_pattern", "[log_redaction]") 
 
     QString error;
     REQUIRE(tide::core::Logger::init(config, &error));
-    // The second call replaces the sinks of the nine subsystem loggers that already exist; the
-    // pattern has to be reinstalled with them (01 §6).
+    // The second call replaces the sinks of the existing subsystem loggers; the pattern has to be
+    // reinstalled with them.
     REQUIRE(tide::core::Logger::init(config, &error));
 
     tide::core::Logger::get("app")->info("pattern check app");
-    // A non-default subsystem is the case that regressed: init() reassigns the sinks of the
-    // loggers it already created, and spdlog stores the pattern in the sink, so the replacement
-    // sinks would print the default format unless the pattern is reinstalled with them.
+    // Regression: init() replaces the sinks of loggers it already created, and spdlog stores the
+    // pattern in the sink, so non-default subsystems printed the default format.
     tide::core::Logger::get("db")->info("pattern check db");
     tide::core::Logger::shutdown();
 
@@ -158,8 +155,8 @@ TEST_CASE("test_smoke_run_never_writes_the_user_log", "[log_redaction]") {
     const QString logDir = sandbox.filePath(QStringLiteral("logs"));
     const QString logPath = QDir(logDir).filePath(QStringLiteral("tide.log"));
 
-    // 01 §4.2 — --smoke touches nothing outside TIDE_DATA_DIR. Both candidate directories are
-    // inside the sandbox, so a file sink would show up here and never in a real user's home.
+    // --smoke writes nothing outside TIDE_DATA_DIR. Both candidate log directories are inside the
+    // sandbox, so a file sink would show up here and never in a real user's home.
     const RunResult smoke =
         runApp(app, {QStringLiteral("--smoke")}, home,
                sandbox.filePath(QStringLiteral("smoke-data")), logDir);
@@ -168,10 +165,12 @@ TEST_CASE("test_smoke_run_never_writes_the_user_log", "[log_redaction]") {
     CHECK_FALSE(QFile::exists(logPath));
     CHECK_FALSE(QFile::exists(QDir(home).filePath(QStringLiteral("Library/Logs/Tide/tide.log"))));
 
-    // A normal start keeps the file sink, and TIDE_LOG_DIR is where it goes.
-    const RunResult normal =
-        runApp(app, {}, home, sandbox.filePath(QStringLiteral("data")), logDir);
-    REQUIRE(normal.exitCode == 1);  // no primary mode in this build
+    // A normal non-smoke invocation keeps the file sink, and TIDE_LOG_DIR is where it goes.
+    // (--import-opml on a missing file exits cleanly without blocking in the GUI event loop.)
+    const RunResult normal = runApp(
+        app, {QStringLiteral("--import-opml"), sandbox.filePath(QStringLiteral("missing.opml"))},
+        home, sandbox.filePath(QStringLiteral("data")), logDir);
+    REQUIRE(normal.exitCode == 1);
     REQUIRE(QFile::exists(logPath));
     QFile log(logPath);
     REQUIRE(log.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -185,7 +184,7 @@ TEST_CASE("test_log_url_helper_removes_every_credential_from_the_record", "[log_
     const QString line = captureUrl(QUrl(QStringLiteral(
         "https://user:hunter2@example.com/feed?token=t0ken&key=k3y&sig=s1g&auth=4uth&page=2")));
 
-    // The redacted form is the one core::redactUrlForLog() produces (test_redact.cpp pins it).
+    // The expected redacted form is pinned in test_redact.cpp.
     REQUIRE(line == QStringLiteral(
                         "fetch url=https://example.com/feed"
                         "?token=***&key=***&sig=***&auth=***&page=2"));
@@ -214,8 +213,8 @@ TEST_CASE("test_log_url_helper_accepts_the_text_form_and_redacts_it", "[log_reda
 }
 
 TEST_CASE("test_log_url_helper_never_prints_a_string_that_is_not_a_url", "[log_redaction]") {
-    // A caller that forgets to construct a QUrl must not turn an arbitrary string into a log
-    // record: tokens in a hand-built relative "URL" would survive redaction otherwise.
+    // An arbitrary string must not become a log record: tokens in a hand-built relative "URL"
+    // would survive redaction.
     const QString line = captureUrl(QStringLiteral("token=abc123 not a url"));
 
     REQUIRE(line == QStringLiteral("fetch url=<invalid-url>"));

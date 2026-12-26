@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Tide RSS Clipper",
+  "version": "0.1.0",
+  "description": "Automatically detects RSS, Atom, JSON Feed, YouTube, Reddit, and GitHub feeds and adds them directly to Tide — even when the desktop app is closed.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs+rixIDEgZCp+3FC5UBgrcQuewv+nTmapmrHHM1VZQLKrXXQ1Wn7zSZbOdcpyb8MH51UKShM5YN1zzS9RF80QM3gjy/+QLp+cYkJQqneuMrWXdHCjIjtzvbts4QN1JPFOT9izPV1/i80Zvh6AK6qaFOFZQFvagwezJd6iab5aDVrY1eBZoMP5rTqtKyC7MeA8Eo8HGTP9Mbqu0ogFFC9QbzGfE9YXZCf61a5kELfJxREMeRMnaWExjeJp4yPOjtOJZSjPMCG5/6KLAntGs0aAqPb1LbvfR+ecamgqk9Ybds1dB41K4pw4NkqFHYjPIKUaVYD/WOaRYs/inARdMhTcwIDAQAB",
+  "permissions": [
+    "activeTab",
+    "nativeMessaging",
+    "scripting",
+    "tabs",
+    "storage"
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Add feeds to Tide",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ class TideRecipe(ConanFile):
         self.requires("spdlog/1.17.0")
 
     def configure(self):
-        # FTS5 is the search engine (02 §5); a sqlite3 build without it cannot start (01 §3.3).
+        # Full-text search needs FTS5; the app cannot start without it.
         self.options["sqlite3"].enable_fts5 = True
 
     def layout(self):
@@ -29,8 +29,6 @@ class TideRecipe(ConanFile):
         CMakeDeps(self).generate()
 
         toolchain = CMakeToolchain(self)
-        # Conan presets would otherwise land in <source>/CMakeUserPresets.json and shadow the
-        # project presets of the same name. Keep them inside the ignored build tree.
-        toolchain.user_presets_path = "build/conan-presets"
-        toolchain.cache_variables["CMAKE_EXPORT_COMPILE_COMMANDS"] = True
+        # The project ships its own CMakePresets.json; do not let Conan generate more.
+        toolchain.user_presets_path = False
         toolchain.generate()

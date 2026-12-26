@@ -1,23 +1,22 @@
-// Single-instance guard and the second-launch hand-off (01 §7).
+// Single-instance guard and second-launch hand-off.
 //
-// The process that wins <dataDir>/tide.lock owns the data directory: Database::open() is only
-// called while the lock is held (the header of storage/database.h restates that invariant), and
-// the winner listens on a QLocalServer so a later launch can hand its deep link over instead of
-// opening the WAL file a second time.
+// The process that holds <dataDir>/tide.lock owns the data directory: Database::open() is only
+// called while the lock is held. That process listens on a QLocalServer so a later launch can hand
+// over its deep link instead of opening the WAL database a second time.
 //
-// The socket name is derived from the data directory, not from the application alone, so a test
-// that points TIDE_DATA_DIR at a temporary directory never talks to — or collides with — a Tide
-// the developer has open. The uid keeps two macOS users apart; the digest keeps two data
-// directories apart; the fixed lengths keep the name inside the ~104-byte sun_path limit.
+// The socket name is derived from the uid and the data directory, so two users, or a test using a
+// temporary TIDE_DATA_DIR and a running Tide, never talk to each other. It is kept short to fit
+// the ~104-byte sun_path limit.
 //
-// The second process sends ACTIVATE, a tide:// URL or an .opml path and exits 0 whether or not
-// the primary answered: 01 §7 prefers a silent no-op to a launch dialog when the primary is
-// busy. A process that crashes leaves a lock file behind, which QLockFile reclaims because the
-// PID recorded in it is gone (stale timeout 0).
+// The second process sends ACTIVATE, a tide:// URL or an .opml path and exits 0 whether or not the
+// primary answered: a silent no-op is preferred to an error dialog when the primary is busy. A
+// lock file left by a crashed process is reclaimed because its recorded PID is gone.
 #pragma once
 
+#include <QJsonObject>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -49,18 +48,16 @@ public:
     bool hasLock() const noexcept;
     bool isListening() const noexcept;
 
-    // Closes the socket and removes the lock file, so the next launch — including the second
-    // `--smoke` run in a row — starts unlocked (01 §7). The destructor calls it.
+    // Closes the socket and removes the lock file, so the next launch starts unlocked. The
+    // destructor calls it.
     void release();
 
     QString dataDir() const;
     QString lockPath() const;
 
     // tide-ipc-<uid>-<sha256(canonicalDataDir).left(12)>. The directory is created and resolved
-    // with QFileInfo::canonicalFilePath() before it is hashed, so neither a missing directory nor
-    // a symlinked one (/tmp -> /private/tmp) can give the two processes different names. See the
-    // header comment for why both parts are there; tests/unit/test_log_redaction.cpp keeps the
-    // name short enough for sun_path.
+    // before hashing, so neither a missing directory nor a symlinked one (/tmp -> /private/tmp) can
+    // give the two processes different names.
     static QString socketNameFor(const QString& dataDir);
     QString socketName() const;
 
@@ -69,13 +66,23 @@ public:
     // `--smoke` path and the headless tests need.
     void setRouter(NavigationRouter* router);
 
+    // Primary: optional request/response handler for `RPC:<json>\n` messages (used by
+    // `Tide --native-host` when the GUI app already holds the lock). `respond` may be called
+    // synchronously or later on the main thread.
+    using RpcRespond = std::function<void(const QJsonObject& response)>;
+    using RpcHandler = std::function<void(const QJsonObject& request, RpcRespond respond)>;
+    void setRpcHandler(RpcHandler handler);
+
+    // Secondary: send one `RPC:<json>\n` request to the primary and wait for its JSON line reply.
+    bool sendRpc(const QJsonObject& request, QJsonObject* response, QString* error = nullptr,
+                 int timeoutMs = 5000) const;
+
     // Secondary: hand `argument` to the primary, ACTIVATE when it is empty. Returns false when
     // the primary could not be reached inside the 2 s budget, or when the argument was not
     // written in full (a peer that closes early leaves bytes behind); the caller still exits 0.
     bool forward(const QString& argument) const;
 
-    // Parses one launch argument and routes it. Returns false for an argument that is not a
-    // recognised link. A socket message and a QFileOpenEvent both land here.
+    // Parses one launch argument and routes it. Returns false for an unrecognised argument.
     bool deliver(const QString& argument);
 
     // The most recent request the primary accepted; empty before the first one.
@@ -89,6 +96,7 @@ private:
     std::unique_ptr<QLockFile> lock_;
     std::unique_ptr<QLocalServer> server_;
     NavigationRouter* router_ = nullptr;
+    RpcHandler rpcHandler_;
     std::optional<NavigationRequest> lastRequest_;
     bool holdsLock_ = false;
 };

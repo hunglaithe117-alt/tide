@@ -1,5 +1,5 @@
-// 02 §4.1 — cancellation is observable: a future whose command was dropped before it ran
-// reports isCanceled(), its batch did not execute, and its continuation never runs (T1.4).
+// A command dropped before it ran must report isCanceled(), must not execute, and its
+// continuation must never run.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFuture>
@@ -101,8 +101,8 @@ TEST_CASE("test_cancel_dropped_background_futures_are_canceled", "[cancel]") {
     auto ran = std::make_shared<std::atomic<int>>(0);
     auto continuations = std::make_shared<std::atomic<int>>(0);
     QVector<QFuture<int>> queued;
-    // 02 §4.1 acceptance: close() with ten accepted submissions in flight neither crashes nor
-    // hangs, and every one of them comes back canceled.
+    // close() with ten submissions still queued must neither crash nor hang, and all of them come
+    // back canceled.
     for (int id = 0; id < 10; ++id) {
         queued.append(engine.submit(StoragePriority::Background, [ran, id](StorageContext&) {
             ++*ran;
@@ -131,7 +131,7 @@ TEST_CASE("test_cancel_submit_to_an_engine_that_failed_to_start_is_canceled", "[
     const auto started = engine.start();
     REQUIRE(started.has_value());
 
-    // A queue that will never drain must not hand out a pending promise (02 §4.1).
+    // A queue that will never drain must not hand out a pending future.
     auto future = engine.submit(StoragePriority::Interactive, [](StorageContext&) { return 1; });
     CHECK(future.isCanceled());
     engine.close();
@@ -162,9 +162,8 @@ TEST_CASE("test_cancel_submit_after_close_never_runs_its_continuation", "[cancel
 }
 
 TEST_CASE("test_cancel_hook_registered_before_start_still_runs_at_close", "[cancel]") {
-    // 02 §4.1 — the hook is what finishes an in-flight backup's handle before the truncating
-    // checkpoint. A service constructed before start() must not lose it: dropping it there would
-    // leave the backup's read transaction open and hang the owner's teardown wait.
+    // The hook finishes an in-flight backup before the truncating checkpoint. A hook registered
+    // before start() must be kept, or the backup's read transaction stays open and teardown hangs.
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     StorageEngine engine(dir.filePath(QStringLiteral("tide.db")));

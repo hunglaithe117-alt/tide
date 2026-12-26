@@ -1,5 +1,4 @@
-// canonicalUrlKey rules from 02 §2.1. Expected values come from the spec steps and the T1.2
-// evidence block, not from the implementation.
+// Expected values come from the canonicalisation rules, not from the implementation.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QList>
@@ -66,7 +65,7 @@ TEST_CASE("test_canonical_url_key_drops_fragment", "[url_key]") {
 }
 
 TEST_CASE("test_canonical_url_key_is_idempotent_and_keeps_percent_encoding_stable", "[url_key]") {
-    // Step 8: FullyEncoded leaves an encoded separator encoded, so "/a%2Fb" is one segment.
+    // FullyEncoded leaves an encoded separator encoded, so "/a%2Fb" is one segment.
     const QString encoded = canonicalUrlKey(QStringLiteral("http://example.com/a%2Fb?q=a%20b"));
     REQUIRE(encoded == QStringLiteral("http://example.com/a%2Fb?q=a%20b"));
     REQUIRE(canonicalUrlKey(encoded) == encoded);
@@ -78,9 +77,8 @@ TEST_CASE("test_canonical_url_key_is_idempotent_and_keeps_percent_encoding_stabl
 }
 
 TEST_CASE("test_canonical_url_key_sorts_decoded_query_pairs", "[url_key]") {
-    // 02 §2.1 leaves the sort sub-step ambiguous; this pins the choice recorded in url.cpp:
-    // pairs are compared after percent-decoding, so "%7A" orders as "z", and one decoded
-    // value always re-encodes to one spelling.
+    // Query pairs are sorted after percent-decoding (see url.cpp), so "%7A" orders as "z", and each
+    // decoded value re-encodes to one spelling.
     REQUIRE(canonicalUrlKey(QStringLiteral("http://example.com/p?%7A=1&a=2"))
             == QStringLiteral("http://example.com/p?a=2&z=1"));
     REQUIRE(canonicalUrlKey(QStringLiteral("http://example.com/p?b=2&a=%41"))
@@ -103,8 +101,8 @@ TEST_CASE("test_canonical_url_key_strips_tracking_parameters_only", "[url_key]")
 }
 
 TEST_CASE("test_canonical_url_key_keeps_an_ipv6_literal", "[url_key]") {
-    // 02 §2.1 step 3 punycodes a DNS name; an address literal is not one, and QUrl::toAce()
-    // rejects "::1", which used to empty the key for every IPv6 feed.
+    // Host punycoding must skip IP literals: QUrl::toAce() rejects "::1", which once emptied the
+    // key for every IPv6 feed.
     REQUIRE(canonicalUrlKey(QStringLiteral("http://[::1]:8080/feed"))
             == QStringLiteral("http://[::1]:8080/feed"));
     REQUIRE(canonicalUrlKey(QStringLiteral("https://[2001:db8::1]/feed"))

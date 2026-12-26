@@ -23,7 +23,6 @@
 
 #include <spdlog/spdlog.h>
 
-// tide_storage is the only target allowed to include this (01 §2).
 #include <sqlite3.h>
 
 #include "storage/repositories/statement.h"
@@ -38,7 +37,7 @@ qint64 elapsedMs(std::chrono::steady_clock::time_point start) {
 }
 
 // fsync/F_FULLFSYNC one path. The rename that publishes the snapshot is only durable once both
-// the file and the directory entry that names it are on stable storage (correction 4).
+// the file and the directory entry that names it are on stable storage.
 bool fullFsync(const QString& path) {
     const QByteArray nativePath = QFile::encodeName(path);
     const int fd = ::open(nativePath.constData(), O_RDONLY);
@@ -167,8 +166,8 @@ QString beginAttempt(const std::shared_ptr<State>& state, StorageContext& contex
         return QStringLiteral("cannot create the backup directory '%1'").arg(directory);
     }
 
-    // D-014 correction 2 — size from the database's own page accounting, never the file size:
-    // page_count * page_size includes what the `-wal` would be merged into a checkpoint.
+    // Size from the database's own page accounting, never the file size: page_count * page_size
+    // includes what a checkpoint would merge in from the `-wal`.
     qint64 pageCount = 0;
     qint64 pageSize = 0;
     if (auto failure = readPragmaInt64(context.db, "PRAGMA page_count;", &pageCount)) {
@@ -250,10 +249,10 @@ void completeAttempt(const std::shared_ptr<State>& state) {
         failAttempt(state, QStringLiteral("fsync of the snapshot '%1' failed").arg(tmpPath), true);
         return;
     }
-    // 02 §6.3 — the snapshot is published with one atomic replace. QFile::rename refuses an
-    // existing destination, and removing it first would delete the last good snapshot if the
-    // second step ever failed; rename(2) replaces it in a single directory operation, which the
-    // directory fsync below then makes durable.
+    // The snapshot is published with one atomic replace. QFile::rename refuses an existing
+    // destination, and removing it first would delete the last good snapshot if the second step
+    // ever failed; rename(2) replaces it in a single directory operation, which the directory
+    // fsync below then makes durable.
     const QByteArray source = QFile::encodeName(tmpPath);
     const QByteArray destination = QFile::encodeName(finalPath);
     if (::rename(source.constData(), destination.constData()) != 0) {
@@ -363,7 +362,7 @@ void runTick(const std::shared_ptr<State>& state, StorageContext& context) {
     }
 
     // The cap is checked before the first step and after every tick, so a backup that cannot
-    // finish inside the window is abandoned rather than holding the WAL reader open (D-008).
+    // finish inside the window is abandoned rather than holding the WAL reader open.
     if (elapsedMs(state->startedAt) >= state->options.maxDuration.count()) {
         failAttempt(state, QStringLiteral("backup exceeded the %1 ms wall-clock cap")
                                     .arg(state->options.maxDuration.count()),
@@ -451,9 +450,9 @@ BackupService::BackupService(StorageEngine& engine, BackupOptions options, QObje
     state_->engine = &engine_;
     state_->options = std::move(options);
     state_->owner = this;
-    // 02 §4.1 / D-008 — the hook runs on the storage thread before the queued Background work
-    // is dropped and before wal_checkpoint(TRUNCATE). It captures the state, not `this`, so the
-    // handle is still finished if the service object is gone by shutdown.
+    // The hook runs on the storage thread before the queued Background work is dropped and
+    // before wal_checkpoint(TRUNCATE). It captures the state, not `this`, so the handle is still
+    // finished if the service object is gone by shutdown.
     engine_.addCancelHook(
             [state = state_] { abortAttempt(state, QStringLiteral("canceled before WAL checkpoint")); });
 }

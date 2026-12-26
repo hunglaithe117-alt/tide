@@ -1,9 +1,5 @@
-// Launch-argument routing seam (01 §7, 06 §7).
-//
-// The primary instance turns an IPC message or a macOS QFileOpenEvent into a NavigationRequest
-// value; this header is the whole parsing contract. Phase 4 supplies the NavigationRouter
-// implementation that raises MainWindow and walks to the requested article or feed — nothing
-// here needs Qt Gui or Widgets, so the headless tests drive it directly.
+// Parsing of launch arguments into navigation requests. Needs no Qt Gui or Widgets, so headless
+// tests can drive it directly.
 #pragma once
 
 #include <QString>
@@ -13,7 +9,7 @@
 
 namespace tide::services {
 
-enum class NavigationKind { Activate, Article, Feed, Subscribe, ImportOpml };
+enum class NavigationKind { Activate, Article, Feed, Subscribe, ImportOpml, Search };
 
 struct NavigationRequest {
     NavigationKind kind = NavigationKind::Activate;
@@ -29,18 +25,17 @@ struct NavigationRequest {
 // Reads one launch argument:
 //   tide://article/<id>          Article
 //   tide://feed/<id>             Feed
+//   tide://search/<name>         Search (a saved search, by name)
 //   tide://subscribe?url=<enc>   Subscribe (http/https target only)
 //   <path>.opml or file:<path>   ImportOpml
 //   ACTIVATE, or an empty string Activate
-// Anything else — including a subscribe link whose target is not http(s), because 06 §7 keeps
-// a drive-by subscription behind a confirmation dialog — is std::nullopt. Only a `file:` URL or
-// a scheme-less path can be an ImportOpml: a remote or `javascript:` `.opml` is not a local file.
+// Anything else is std::nullopt. A remote or `javascript:` `.opml` is not a local file.
 std::optional<NavigationRequest> parseNavigationArgument(const QString& argument);
 
 // Lower-case name for a kind, for log records and test failure messages.
 const char* navigationKindName(NavigationKind kind) noexcept;
 
-// Phase 4 implements this over MainWindow; tests record the requests they receive.
+// Raises the UI for a request; tests record the requests they receive.
 class NavigationRouter {
 public:
     virtual ~NavigationRouter() = default;

@@ -1,0 +1,54 @@
+# ThreadSanitizer suppressions.
+#
+# Homebrew's QtCore is not instrumented, so TSan cannot see the mutex inside QFuture. A
+# continuation is stored by then() on one thread and picked up on the thread that finishes the
+# future; TSan reports that hand-over as a race. This rule matches only the storing side. A race
+# inside a continuation's body has no then() frame and is still reported.
+race:QFuture<*>::then<
+
+# The same blind spot for the other ways Qt hands data to another thread: a promise's result, a
+# queued call and QtConcurrent::run all synchronise inside QtCore. Each rule names the one
+# function that hands over, after its report was read and found to be ordered by Qt.
+race:tide::net::FetchWorker::complete
+race:tide::net::ImapSession::fetchNew
+race:tide::services::OpmlService::startImport
+race:tide::storage::detail::SubmittedCommand<*>::~SubmittedCommand
+
+# Result structs handed from the storage thread or a pool thread through a QFuture: built on one
+# thread, read and destroyed on another, with the lock inside QtCore. Rules name the payload's
+# own special members, so a race anywhere else is still reported.
+race:Outcome::~Outcome
+race:RuleInputs::RuleInputs
+race:ImagesResult::~ImagesResult
+race:LibrarySnapshot::~LibrarySnapshot
+race:LibraryCounts::~LibraryCounts
+race:ExtractionResult::~ExtractionResult
+race:ContentExtractor::Extracted::~Extracted
+race:AiRules::Page::~Page
+race:AiRules::onPage
+race:tide::Tag::~Tag
+race:tide::core::RuleDefinition::~RuleDefinition
+race:QArrayDataPointer<tide::Feed>
+race:QArrayDataPointer<tide::Folder>
+race:QArrayDataPointer<tide::Tag>
+race:QArrayDataPointer<tide::core::AiRule>
+race:QArrayDataPointer<tide::core::RuleDefinition>
+race:QArrayDataPointer<tide::storage::AiRuleArticle>
+race:QArrayDataPointer<tide::storage::SavedSearch>
+race:QtPrivate::ResultStoreBase::*<std::__1::optional<tide::services::AiRules::Page>
+race:ItemsResult::~ItemsResult
+race:QGenericArrayOps<tide::ArticleListItem>::destroyAll
+race:tide::ArticleListItem::~ArticleListItem
+race:LoadedDiagnostics::~LoadedDiagnostics
+race:tide::Feed::~Feed
+race:Sample::~Sample
+race:ResultStoreBase::emplaceResult<QList<tide::storage::OutboxRow>
+# A queued signal's argument is copied by the emitter and destroyed by the receiving loop.
+race:tide::storage::StorageSignals::articlesChanged
+# Ids carried by the queued "inserted" signal, and the picture bytes handed to the thread pool.
+race:tide::storage::StorageSignals::articlesInserted
+race:tide::ui::ArticleImages::onBytes
+race:QtConcurrent::RunFunctionTaskBase<tide::ui::DecodedImage>
+# Qt destroys a continuation's future under a lock TSan cannot see. Left to report this one, the
+# TSan runtime can deadlock on macOS while looking up its symbols.
+race:QtPrivate::QMetaTypeForType<QFutureInterface<void>>

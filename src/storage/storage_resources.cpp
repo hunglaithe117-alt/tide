@@ -1,4 +1,4 @@
-// Anchor for the Qt resource bundle compiled into tide_storage (T1.3 correction 1).
+// Anchor for the Qt resource bundle compiled into tide_storage.
 //
 // resources.qrc is compiled into this static library, and an archive member is only linked into
 // the final binary when something references it. Without this anchor the resource initialiser

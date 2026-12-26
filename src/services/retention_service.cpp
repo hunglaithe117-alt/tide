@@ -64,9 +64,8 @@ void finishRun(const std::shared_ptr<RunState>& state, const QString& error) {
 }
 
 int candidatesFor(const RetentionFeedCounts& counts, int limit) {
-    // 02 §6.1 / D-014 — the limit counts every surviving row, protected rows included. When the
-    // protected rows alone exceed it, nothing may be deleted; otherwise the target is exactly
-    // `total - limit` rows.
+    // The limit counts every surviving row, protected rows included. When the protected rows alone
+    // exceed it, nothing is deleted; otherwise the target is `total - limit` rows.
     if (limit <= 0 || counts.protectedRows > limit) {
         return 0;
     }
@@ -158,8 +157,7 @@ void runOneBatch(const std::shared_ptr<RunState>& state, StorageContext& context
             return;
         }
 
-        // Recorded after COMMIT; the engine turns this into one articlesRemoved(ids) for the
-        // batch (T1.4 / 05 §3.1).
+        // Recorded after COMMIT; the engine turns this into one articlesRemoved(ids) for the batch.
         if (!removed.isEmpty()) {
             context.deltas.removed(removed);
             state->report.deletedPerFeed += static_cast<int>(removed.size());
@@ -249,8 +247,8 @@ void planRun(const std::shared_ptr<RunState>& state, StorageContext& context) {
             continue;
         }
         if (feed.protectedRows > limit) {
-            // D-014 — protected rows alone exceed the limit: delete nothing rather than delete
-            // unprotected rows and still leave the feed over its limit.
+            // Protected rows alone exceed the limit: delete nothing rather than delete unprotected
+            // rows and still leave the feed over its limit.
             ++state->report.feedsSkipped;
             continue;
         }
@@ -330,15 +328,13 @@ QFuture<RetentionPreview> RetentionService::dryRun(RetentionPolicy policy) {
                                       : policy.perFeedDefault;
             const int candidates = candidatesFor(feed, limit);
             preview.feeds.append(RetentionCandidate{feed.feedId, candidates});
-            // run() prunes per feed first and queries again for the global pass, so the global
-            // cap only sees the rows the per-feed pass left behind. Summing raw totals here
-            // would count the per-feed candidates twice and promise a larger number than the
-            // run then deletes (02 §6.1).
+            // run() prunes per feed first and queries again for the global pass, so the global cap
+            // only sees the rows the per-feed pass left behind. Summing raw totals here would count
+            // the per-feed candidates twice and promise more deletions than run() makes.
             survivingRows += std::max<qint64>(0, feed.totalRows - candidates);
             protectedRows += feed.protectedRows;
         }
-        // The per-feed preview alone would hide the global cap, which is the second thing the
-        // preferences "what will be pruned" panel has to show (02 §6.1).
+        // The per-feed numbers alone would hide the rows the global cap deletes.
         if (policy.globalMax > 0 && survivingRows > policy.globalMax &&
             protectedRows <= policy.globalMax) {
             preview.globalCandidateCount = static_cast<int>(survivingRows - policy.globalMax);

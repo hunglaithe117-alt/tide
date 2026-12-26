@@ -1,8 +1,5 @@
-// 02 §5.5 — atomic mark-read returning the ids it changed, and the chunked undo (T1.5).
-//
-// The property under test is that the returned id set is exactly the set of rows the statement
-// changed, so an undo of that set is a complete and correct reversal: nothing the user marked is
-// left read, and nothing marked afterwards is unread.
+// Mark-read returns the ids it changed, and undo works in chunks. The returned set must be
+// exactly the rows changed, so undoing it is a complete and correct reversal.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QSet>
@@ -149,12 +146,10 @@ TEST_CASE("test_markread_scope_returns_exactly_the_rows_it_changed", "[markread]
         CHECK(article.isRead);
         CHECK(article.readAt == kNow + 5);
     }
-    // The other feed is a different view and must not have been touched.
     for (const ArticleListItem& row : page(*db, Scope::feed(feed2), 200)) {
         CHECK(!row.isRead);
     }
 
-    // A second mark-read of the same view changes nothing, so it returns nothing.
     QVector<qint64> again;
     REQUIRE(articles.markRead(Scope::feed(feed1), PageFilter{}, kNow + 6, &again) == std::nullopt);
     CHECK(again.isEmpty());
@@ -174,8 +169,7 @@ TEST_CASE("test_markread_undo_restores_exactly_the_returned_ids", "[markread]") 
     REQUIRE(articles.markRead(Scope::all(), PageFilter{}, kNow + 5, &marked) == std::nullopt);
     REQUIRE(marked.size() == 5);
 
-    // Ingested after the mark-read, and then read by the user: the undo must leave it read
-    // because it was never in the returned set.
+    // Ingested and read after the mark-read, so not in the returned set; undo must leave it read.
     const QVector<qint64> laterIds = ingest(*db, feedId, QStringLiteral("later"), 1);
     const qint64 laterId = laterIds.value(0);
     REQUIRE(articles.setRead(laterId, true, kNow + 10) == std::nullopt);
@@ -216,7 +210,7 @@ TEST_CASE("test_markread_undo_of_1200_ids_runs_three_chunks_of_at_most_500", "[m
     UndoReport report;
     REQUIRE(articles.undoMarkRead(marked, &report) == std::nullopt);
     CHECK(report.restored == 1200);
-    // 02 §5.5 — blocks of 500, so 500 + 500 + 200 and never one unbounded IN list.
+    // Undo runs in blocks of 500, never one unbounded IN list.
     CHECK(report.chunkSizes == QVector<int>{tide::storage::kUndoChunkSize,
                                             tide::storage::kUndoChunkSize,
                                             1200 - 2 * tide::storage::kUndoChunkSize});
@@ -239,8 +233,8 @@ TEST_CASE("test_page_queries_never_return_a_hidden_article", "[markread]") {
     REQUIRE(articles.setHidden(hiddenId, true) == std::nullopt);
     REQUIRE(articles.setStarred(hiddenId, true) == std::nullopt);
 
-    // Every page predicate carries is_hidden = 0, and the partial indexes encode it, so a hidden
-    // row cannot arrive through any scope (08 §1 verification (f)).
+    // Every page query filters is_hidden = 0 (the partial indexes encode it), so a hidden row
+    // cannot show up in any scope.
     const std::array<Scope, 4> scopes{Scope::all(), Scope::unread(), Scope::starred(),
                                       Scope::feed(feedId)};
     for (const Scope& scope : scopes) {
@@ -269,7 +263,7 @@ TEST_CASE("test_unread_count_cache_applies_read_deltas_without_going_negative", 
     ingest(*db, feed1, QStringLiteral("one"), 3);
     ingest(*db, feed2, QStringLiteral("two"), 2);
 
-    // 02 §5.2 — the grouped query is the snapshot; the cache is what the sidebar then patches.
+    // The grouped query is the snapshot; the cache is what the sidebar patches.
     tide::storage::UnreadCountCache cache;
     QHash<qint64, int> snapshot;
     ArticleRepository articles(*db);
@@ -279,7 +273,7 @@ TEST_CASE("test_unread_count_cache_applies_read_deltas_without_going_negative", 
     CHECK(cache.count(feed2) == 2);
     CHECK(cache.total() == 5);
 
-    // Marking feed 1 read is one delta per feed, not a requery.
+    // Marking a feed read is a delta, not a requery.
     QVector<qint64> marked;
     REQUIRE(articles.markRead(Scope::feed(feed1), PageFilter{}, kNow + 5, &marked) == std::nullopt);
     CHECK(marked.size() == 3);

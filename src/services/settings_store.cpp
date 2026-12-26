@@ -2,6 +2,7 @@
 
 #include <QMutexLocker>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -23,9 +24,8 @@ struct LoadResult {
     QString error;
 };
 
-// 05 §7.2 stores typed values as their JSON text. Strings and enums are stored unquoted: that is
-// the form SettingsSchema::validate() accepts for a persisted value, and it keeps the column
-// readable. Numbers and booleans are their own JSON scalar text.
+// Values are stored as text. Strings and enums are stored unquoted, the form
+// SettingsSchema::validate() accepts; numbers and booleans are their JSON scalar text.
 QString encodeValue(const SettingSpec& spec, const QVariant& value) {
     switch (spec.type) {
         case SettingType::Bool:
@@ -36,9 +36,11 @@ QString encodeValue(const SettingSpec& spec, const QVariant& value) {
             return QString::number(value.toDouble(), 'g', 17);
         case SettingType::String:
         case SettingType::Enum:
-            return value.toString();
+            break;
     }
-    return value.toString();
+    // A null QString binds as SQL NULL, which the value column refuses.
+    const QString text = value.toString();
+    return text.isNull() ? QStringLiteral("") : text;
 }
 
 // The inverse of encodeValue. A value that no longer parses is returned as the raw text and left
@@ -83,9 +85,13 @@ SettingsStore::SettingsStore(tide::storage::StorageEngine& engine, QObject* pare
     }
 }
 
+SettingsStore::~SettingsStore() {
+    waitForPendingWrites();
+}
+
 bool SettingsStore::load() {
-    // One indexed read of one small table. Nothing is cached across commands (02 §4.2), so the
-    // rows are read on the storage thread and interpreted here.
+    // Nothing is cached across commands, so the rows are read on the storage thread and parsed
+    // here.
     QFuture<LoadResult> future = engine_.submit(
             tide::storage::StoragePriority::Interactive,
             [](tide::storage::StorageContext& context) -> LoadResult {
@@ -127,6 +133,7 @@ bool SettingsStore::load() {
         }
     }
 
+    persisted_ = loaded;
     {
         QMutexLocker locker(&mutex_);
         values_ = loaded;
@@ -173,12 +180,6 @@ bool SettingsStore::set(const QString& key, const QVariant& value) {
         return false;
     }
 
-    QVariant previous;
-    {
-        QMutexLocker locker(&mutex_);
-        previous = values_.value(key, spec->defaultValue);
-    }
-
     const QString encoded = encodeValue(*spec, validation.value);
     QFuture<QString> future = engine_.submit(
             tide::storage::StoragePriority::Interactive,
@@ -205,9 +206,8 @@ bool SettingsStore::set(const QString& key, const QVariant& value) {
     }
     // Queued before the announcement: a slot that calls set() re-entrantly appends behind this
     // entry, and the reaper it triggers must never see a cache value whose write it cannot find.
-    pending_.append(PendingWrite{key, previous, future});
-    // Live first: phase 4/5 consumers react to the change immediately, and the write follows on
-    // the storage thread.
+    pending_.append(PendingWrite{key, validation.value, future});
+    // Consumers react to the change immediately; the write completes later on the storage thread.
     emit settingChanged(key, validation.value);
     reapFinishedWrites();
     return true;
@@ -224,37 +224,42 @@ void SettingsStore::reapFinishedWrites() {
     // Notifications are collected and emitted after the pass: a slot may call set(), which
     // appends to (and reaps from) pending_. Emitting from inside the loop would let that shrink
     // the vector under the index below and read past the end.
-    struct Reverted {
+    struct Failure {
         QString key;
-        QVariant previous;
         QString error;
+        std::optional<QVariant> restored;  // Unset when a later write for the key is still queued.
     };
-    QVector<Reverted> reverted;
+    QVector<Failure> failures;
 
-    for (qsizetype index = pending_.size(); index > 0; --index) {
-        PendingWrite& write = pending_[index - 1];
-        if (!write.future.isFinished()) {
-            continue;
-        }
-        const QString error = write.future.isCanceled() ? QString() : write.future.result();
+    // Writes run in order, so the first unfinished one ends the pass.
+    while (!pending_.isEmpty() && pending_.first().future.isFinished()) {
+        const PendingWrite write = pending_.takeFirst();
+        const QString error = write.future.isCanceled()
+                                      ? QStringLiteral("the storage engine closed before the write")
+                                      : write.future.result();
         if (error.isEmpty()) {
-            pending_.removeAt(index - 1);
+            persisted_.insert(write.key, write.value);
             continue;
         }
-        // The database refused the value, so the live one is not what is persisted. Restore
-        // the previous value and say so; a silent divergence would resurface after restart.
-        {
-            QMutexLocker locker(&mutex_);
-            values_.insert(write.key, write.previous);
-            lastError_ = QStringLiteral("%1: %2").arg(write.key, error);
+        // The live value must match the database, or the change would undo itself at the next
+        // launch. With a newer write queued, that write decides instead.
+        Failure failure{write.key, error, std::nullopt};
+        const bool superseded =
+                std::any_of(pending_.cbegin(), pending_.cend(),
+                            [&write](const PendingWrite& later) { return later.key == write.key; });
+        QMutexLocker locker(&mutex_);
+        lastError_ = QStringLiteral("%1: %2").arg(write.key, error);
+        if (!superseded) {
+            failure.restored =
+                    persisted_.value(write.key, SettingsSchema::defaultValue(write.key));
+            values_.insert(write.key, *failure.restored);
         }
-        reverted.append(Reverted{write.key, write.previous, error});
-        pending_.removeAt(index - 1);
+        failures.append(failure);
     }
 
-    for (const Reverted& entry : reverted) {
-        emit persistenceFailed(entry.key, entry.error);
-        emit settingChanged(entry.key, entry.previous);
+    for (const Failure& failure : failures) {
+        emit persistenceFailed(failure.key, failure.error);
+        if (failure.restored) emit settingChanged(failure.key, *failure.restored);
     }
 }
 

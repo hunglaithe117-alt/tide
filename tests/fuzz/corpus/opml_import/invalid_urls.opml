@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0"><head/><body>
+  <outline text="Mixed">
+    <outline type="rss" text="Script" xmlUrl="javascript:alert(1)"/>
+    <outline type="rss" text="Ftp" xmlUrl="ftp://files.example/feed.xml"/>
+    <outline type="rss" text="No url"/>
+    <outline type="rss" text="No host" xmlUrl="http:///feed"/>
+    <outline type="rss" text="Relative" xmlUrl="feed.xml"/>
+    <outline type="rss" text="Good" xmlUrl="https://good.example/feed"/>
+    <outline type="rss" xmlUrl="https://untitled.example/feed"/>
+  </outline>
+</body></opml>

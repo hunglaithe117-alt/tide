@@ -1,4 +1,4 @@
-// Log safety: the one function allowed to turn a URL into log text (01 §6).
+// Redaction of URLs before they are logged.
 #pragma once
 
 #include <QString>
@@ -6,19 +6,14 @@
 
 namespace tide::core {
 
-// Returns `url` in a form that is safe to write to the diagnostic log.
-//
-// Three rules from 01 §6:
+// Returns `url` in a form that is safe to write to the diagnostic log:
 //  - userinfo (`user:pass@`) is removed entirely;
 //  - the values of the `token`, `key`, `sig` and `auth` query parameters become literal `***`;
-//  - a webhook URL keeps only `scheme://host/***`, because the path of a Slack, Discord or
-//    Teams webhook is itself the credential.
+//  - a webhook URL keeps only `scheme://host/***`, because the path of a Slack, Discord or Teams
+//    webhook is itself the credential;
+//  - the fragment is dropped: OAuth implicit flows carry their bearer token there.
 //
-// The fragment is dropped rather than masked: it is never sent over HTTP, and implicit OAuth
-// flows carry their bearer token there.
-//
-// The result is text, not a QUrl: `***` is not percent-encoded and the caller writes the
-// string straight into a log record.
+// The result is text, not a QUrl: `***` is not percent-encoded.
 QString redactUrlForLog(const QUrl& url);
 
 }  // namespace tide::core

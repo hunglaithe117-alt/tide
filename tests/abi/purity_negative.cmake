@@ -1,4 +1,4 @@
-# Builds a target that must NOT compile and asserts the specific diagnostic (T1.1).
+# Builds a target that must NOT compile and asserts the specific diagnostic.
 #
 # A bare non-zero exit is not enough: a broken toolchain also fails, which would make the gate
 # silently pass. The expected message is the compiler saying it cannot find the Gui header.

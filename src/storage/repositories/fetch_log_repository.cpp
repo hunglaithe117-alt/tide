@@ -78,8 +78,8 @@ std::optional<StorageError> FetchLogRepository::recent(qint64 feedId, int limit,
 
 std::optional<StorageError> FetchLogRepository::prune(qint64 cutoffEpoch, int keepPerFeed,
                                                       int* deleted) {
-    // 02 §6.2 in one statement: the age bound and the per-feed newest-N bound are independent
-    // reasons to delete, so a row survives only when it satisfies neither. The subquery walks
+    // One statement: the age bound and the per-feed newest-N bound are independent reasons to
+    // delete, so a row survives only when it satisfies neither. The subquery walks
     // idx_fetch_log_feed_time, which is (feed_id, started_at DESC).
     Statement statement(db_,
                         "DELETE FROM fetch_log "

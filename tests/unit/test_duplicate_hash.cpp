@@ -1,5 +1,5 @@
-// articleDuplicateHash rules from 02 §2.2. Each expectation is a statement about feed
-// identity ("these two posts are the same post"), not a re-run of the hash input.
+// Each expectation is a statement about post identity ("these two posts are the same post"),
+// not a re-run of the hash input.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QChar>
@@ -49,9 +49,9 @@ TEST_CASE("test_article_duplicate_hash_treats_vietnamese_normal_forms_equally",
 }
 
 TEST_CASE("test_article_duplicate_hash_takes_the_body_prefix_after_nfkc", "[duplicate_hash]") {
-    // 02 §2.2 step 2 normalises the body before its first 512 characters are taken: "ế" is one
-    // code point composed and three decomposed, so a prefix cut first would drop the combining
-    // marks of the decomposed spelling and hash one post two ways.
+    // The body is normalised before its first 512 characters are taken: "ế" is one code point
+    // composed and three decomposed, so cutting first would drop the combining marks of the
+    // decomposed spelling and hash one post two ways.
     const QString prefix(511, QLatin1Char('x'));
     const QString composed = prefix + QStringLiteral("\u1EBF");
     const QString decomposed = prefix + QStringLiteral("e\u0302\u0301");
@@ -98,8 +98,8 @@ TEST_CASE("test_article_duplicate_hash_hashes_empty_inputs", "[duplicate_hash]")
 
 TEST_CASE("test_article_duplicate_hash_composes_the_title_before_folding_case",
           "[duplicate_hash]") {
-    // 02 §2.2 step 1 — NFKC turns "\u2122" into "TM". Folding the case first leaves "TM" behind
-    // for composition to produce, so "…™" and "…TM" hash apart; composition first, then the fold.
+    // NFKC turns "\u2122" into "TM". Folding case first would leave that "TM" uppercase, so "…™"
+    // and "…TM" would hash differently; normalisation must happen before case folding.
     const QString body = QStringLiteral("<p>Same body</p>");
     REQUIRE(QStringLiteral("\u2122").normalized(QString::NormalizationForm_KC)
             == QStringLiteral("TM"));

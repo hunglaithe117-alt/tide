@@ -1,11 +1,5 @@
-// 08 §4 test 3 — the feed cascade delete: the article child tables, the article_fts delete
-// trigger, and a repeat delete of the row that is already gone.
-//
-// FeedRepository::remove had no test, so nothing proved the connection's foreign_keys = ON
-// actually cascades through article -> {enclosure, article_tag} when a feed goes, or that
-// deleting an article that way fires the external-content FTS5 delete trigger. The delete runs
-// inside an engine command, where production runs it; the tests never see a sqlite3 type
-// (T1.3 correction 2).
+// Deleting a feed: rows cascade to articles, enclosures and article tags (which needs
+// foreign_keys = ON), the FTS5 delete trigger fires, and a repeat delete is a no-op.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QTemporaryDir>
@@ -103,7 +97,6 @@ struct AttachProbe {
     int attachedRows = 0;
 };
 
-// Storage-thread helpers: each takes the context so it can only run inside a command.
 qint64 insertFolder(StorageContext& context, const QString& name) {
     Folder folder;
     folder.name = name;
@@ -139,7 +132,6 @@ qint64 insertArticle(StorageContext& context, qint64 feedId, int index) {
     UpsertOutcome outcome;
     requireNoError(articles.upsert(feedId, item, kNow, 0, &outcome));
 
-    // One enclosure per article: enclosure.article_id is the child edge under observation.
     tide::ParsedEnclosure enclosure;
     enclosure.url = QUrl(QStringLiteral("https://cdn.test/cascade/%1.mp3").arg(index));
     enclosure.mime = QStringLiteral("audio/mpeg");
@@ -168,7 +160,6 @@ Seed seedFolderFeed(StorageEngine& engine) {
     return future.result();
 }
 
-// Everything the two assertions in the test need, read through public repository API only.
 struct Snapshot {
     bool feedFound = false;
     QVector<bool> articleFound;
@@ -255,9 +246,7 @@ Snapshot observe(StorageEngine& engine, const Seed& seed) {
                                     requireNoError(FolderRepository(context.db).list(&folders));
                                     snapshot.folderRows = static_cast<int>(folders.size());
 
-                                    // PRAGMA integrity_check plus the article_fts
-                                    // integrity-check: a delete that skipped the FTS trigger
-                                    // fails the second half.
+                                    // Also runs the FTS5 check, which fails if the delete skipped the trigger.
                                     snapshot.integrity = context.db.integrityCheck();
                                     return snapshot;
                                 });
@@ -298,8 +287,7 @@ TEST_CASE("test_cascade_feed_delete_removes_every_child_row_and_keeps_fts_consis
     const Seed seed = seedFolderFeed(engine);
     REQUIRE(seed.articleIds.size() == kArticleCount);
 
-    // The fixture is asserted first, so a seed that stored nothing cannot make the post-delete
-    // checks pass vacuously.
+    // Check the fixture first, so an empty seed cannot make the post-delete checks pass vacuously.
     const Snapshot before = observe(engine, seed);
     INFO(detail(before.integrity));
     CHECK(before.feedFound);
@@ -314,7 +302,6 @@ TEST_CASE("test_cascade_feed_delete_removes_every_child_row_and_keeps_fts_consis
     CHECK(before.folderRows == 1);
     CHECK(before.integrity == std::nullopt);
 
-    // 08 §4 test 3 — the feed delete where production runs it, inside an engine command.
     const auto removal = removeFeed(engine, seed.feedId);
     INFO(detail(removal));
     CHECK(removal == std::nullopt);
@@ -323,22 +310,17 @@ TEST_CASE("test_cascade_feed_delete_removes_every_child_row_and_keeps_fts_consis
     INFO(detail(after.integrity));
     CHECK(!after.feedFound);
     CHECK(after.articleFound == QVector<bool>{false, false, false});
-    // No article for the feed, and no article anywhere: the cascade reached article.feed_id.
     CHECK(after.feedPageRows == 0);
     CHECK(after.globalPageRows == 0);
-    // The FTS delete trigger ran for each deleted row, so every unique token lost its only hit.
     CHECK(after.searchHits == QVector<int>{0, 0, 0});
-    // feed -> article -> enclosure and feed -> article -> article_tag are ON DELETE CASCADE
-    // edges; an orphan row here is exactly what foreign_keys = OFF would leave behind.
+    // These are ON DELETE CASCADE edges; orphan rows here mean foreign keys were off.
     CHECK(after.enclosureRows == QVector<int>{0, 0, 0});
     CHECK(after.articleTagRows == QVector<int>{0, 0, 0});
-    // The user's folder and the tag itself are not feed children, so they survive the delete.
     CHECK(after.tagScopeRows == 0);
     CHECK(after.tagRows == 1);
     CHECK(after.folderRows == 1);
     CHECK(after.integrity == std::nullopt);
 
-    // A second delete of the same id matches no row and must stay a no-op, not an error.
     const auto second = removeFeed(engine, seed.feedId);
     INFO(detail(second));
     CHECK(second == std::nullopt);
@@ -364,11 +346,9 @@ TEST_CASE("test_cascade_tag_attach_reports_a_missing_article_and_stays_idempoten
         qint64 tagId = 0;
         requireNoError(tags.insert(QStringLiteral("attach-tag"), QString(), &tagId));
 
-        // A row that names an article which does not exist is a foreign-key violation, not a
-        // duplicate to be ignored (02 §5.5).
+        // Referencing a missing article is a foreign-key error, not an ignorable duplicate.
         probe.missingArticleErrored = tags.attach(articleId + 1000, tagId).has_value();
 
-        // Attaching the same pair twice is a no-op, not a second row.
         requireNoError(tags.attach(articleId, tagId));
         requireNoError(tags.attach(articleId, tagId));
         QVector<tide::Tag> attached;
@@ -400,8 +380,7 @@ TEST_CASE("test_cascade_feed_delete_of_a_missing_row_reports_no_error", "[cascad
 
     CHECK(removeFeed(engine, feedId) == std::nullopt);
     const auto second = removeFeed(engine, feedId);
-    // DELETE ... WHERE id = ? that matches no row is a no-op in SQLite, so the repository has
-    // nothing to report and the caller's confirmation dialog can be safe to repeat.
+    // Deleting a missing row is not an error, so a repeated confirmation is safe.
     INFO(detail(second));
     CHECK(second == std::nullopt);
     CHECK(!feedExists(engine, feedId));

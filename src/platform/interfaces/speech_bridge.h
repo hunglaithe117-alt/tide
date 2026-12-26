@@ -1,4 +1,4 @@
-// 06 §6 — Listen (TTS) via AVSpeechSynthesizer; QtTextToSpeech is absent from qtbase.
+// Text-to-speech via AVSpeechSynthesizer; qtbase does not include QtTextToSpeech.
 #pragma once
 
 #include <QObject>

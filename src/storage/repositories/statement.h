@@ -1,13 +1,13 @@
-// A statement prepared for the length of one repository call (02 §4.2).
+// A statement prepared for the length of one repository call.
 //
 // StatementCache owns the long-lived statements whose key is a fixed StmtId; these are the
 // per-call ones a repository names by its own SQL. Preparing per call costs microseconds and
-// keeps the cache's enum frozen, which is the trade this layer makes: no repository holds a
+// keeps the cache's enum small, which is the trade this layer makes: no repository holds a
 // statement across commands, so close() can never find one it did not finalize.
 //
-// Every failure is a StorageError value, never an exception: the house style (T1.3) is that the
-// engine's command body is the only place an exception is caught, so a repository error travels
-// to the caller as a value the caller can attach context to.
+// Every failure is a StorageError value, never an exception: the engine's command body is the
+// only place an exception is caught, so a repository error travels to the caller as a value
+// the caller can attach context to.
 #pragma once
 
 #include <QByteArray>
@@ -77,9 +77,9 @@ private:
     std::optional<StorageError> stepFailure_;
 };
 
-// Rows the last statement changed on this connection (T1.5 step 3: classify an existing guid as
+// Rows the last statement changed on this connection (used to classify an existing guid as
 // updated when the upsert's DO UPDATE ... WHERE touched it, unchanged when it reported 0).
-// Triggers fired by the statement are not counted, which is what makes the classification exact.
+// Triggers fired by the statement are not counted, which is what makes that exact.
 int changesOnConnection(Database& db);
 
 // rowid of the last successful INSERT on this connection.

@@ -20,8 +20,7 @@ std::optional<qint64> parsePositiveId(const QString& text) {
     return id;
 }
 
-// Both `tide://article/42` and a Finder-supplied absolute path end here; `path` is the local
-// file a user opened, and only an .opml is an import (06 §7).
+// Only a local .opml file is an import.
 std::optional<NavigationRequest> opmlRequest(const QString& argument, const QString& path) {
     if (!path.endsWith(QLatin1String(".opml"), Qt::CaseInsensitive)) return std::nullopt;
     NavigationRequest request;
@@ -51,6 +50,11 @@ std::optional<NavigationRequest> deepLinkRequest(const QString& argument) {
         request.articleId = *id;
         return request;
     }
+    if (host == QLatin1String("search")) {
+        if (segment.isEmpty()) return std::nullopt;
+        request.kind = NavigationKind::Search;
+        return request;
+    }
     if (host == QLatin1String("feed")) {
         const std::optional<qint64> id = parsePositiveId(segment);
         if (!id.has_value()) return std::nullopt;
@@ -62,8 +66,8 @@ std::optional<NavigationRequest> deepLinkRequest(const QString& argument) {
         const QString target =
             QUrlQuery(url).queryItemValue(QStringLiteral("url"), QUrl::FullyDecoded);
         const QUrl subscribeUrl(target);
-        // 06 §7: AddFeedDialog with the URL pre-filled, never a silent subscribe. A javascript:
-        // or file: target is not a feed, so it is dropped before it reaches a dialog.
+        // The add-feed dialog is pre-filled; never subscribe silently. A javascript: or file:
+        // target is not a feed, so it is dropped before it reaches a dialog.
         if (!isHttpUrl(subscribeUrl)) return std::nullopt;
         request.kind = NavigationKind::Subscribe;
         request.subscribeUrl = subscribeUrl;
@@ -81,6 +85,7 @@ bool NavigationRequest::isValid() const noexcept {
         case NavigationKind::Feed: return feedId > 0;
         case NavigationKind::Subscribe: return isHttpUrl(subscribeUrl);
         case NavigationKind::ImportOpml: return !opmlPath.isEmpty();
+        case NavigationKind::Search: return !source.isEmpty();
     }
     return false;
 }
@@ -99,10 +104,8 @@ std::optional<NavigationRequest> parseNavigationArgument(const QString& argument
         return deepLinkRequest(text);
     }
 
-    // QFileOpenEvent::file() is already an absolute path; a command line may spell it as a
-    // file: URL instead. A path with no scheme is the third form. Anything else — http(s),
-    // javascript:, data: — is a URL this program was asked to fetch or execute, never a local
-    // .opml to import, so it stops here (06 §7).
+    // A local file may arrive as a file: URL or as a path with no scheme. Anything else (http(s),
+    // javascript:, data:) is a remote or executable URL, never a local .opml to import.
     const QUrl url(text);
     if (url.scheme().compare(QLatin1String("file"), Qt::CaseInsensitive) == 0) {
         const QString path = url.toLocalFile();
@@ -122,6 +125,7 @@ const char* navigationKindName(NavigationKind kind) noexcept {
         case NavigationKind::Feed: return "feed";
         case NavigationKind::Subscribe: return "subscribe";
         case NavigationKind::ImportOpml: return "import-opml";
+        case NavigationKind::Search: return "search";
     }
     return "unknown";
 }

@@ -1,9 +1,7 @@
-// 08 §4 test 2 — idempotent double ingest, plus the FTS assertions T1.5 correction 3 inverted.
+// Ingesting the same feed twice, and full-text search behaviour.
 //
-// The tests drive the repositories directly on this thread: a repository is a value over the
-// storage thread's single connection, and a test thread is exactly one thread. Everything that
-// touches SQL goes through the repository API, so no test here names a sqlite3 type (T1.3
-// correction 2).
+// Repositories are driven directly on this thread: they assume a single thread owns the
+// connection.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QSet>
@@ -93,7 +91,7 @@ IngestArticle makeItem(int index) {
     item.author = QStringLiteral("Author %1").arg(index);
     item.summary = QStringLiteral("Summary %1").arg(index);
     item.contentHtml = QStringLiteral("<p>Body %1</p>").arg(index);
-    // One unique token per item keeps every search assertion unambiguous.
+    // One unique token per item keeps search assertions unambiguous.
     item.contentText = QStringLiteral("body token%1 shared").arg(index);
     item.hash = tide::core::articleDuplicateHash(item.title, item.contentText);
     item.publishedAt = kFetchedAt - index;
@@ -197,7 +195,6 @@ TEST_CASE("test_ingest_same_feed_twice_keeps_one_row_per_guid", "[ingest]") {
         CHECK(feed.lastSuccessAt == kFetchedAt);
     }
 
-    // 02 §5.4 step 5 — one diagnostics row per fetch.
     {
         tide::storage::FetchLogRepository logs(*db);
         QVector<tide::storage::FetchLogRow> rows;
@@ -212,18 +209,16 @@ TEST_CASE("test_ingest_same_feed_twice_keeps_one_row_per_guid", "[ingest]") {
     IngestDelta secondDelta;
     REQUIRE(ingest.ingest(second, &secondDelta) == std::nullopt);
 
-    // 08 §4 test 2 — a re-ingest is a no-op: no new rows, no updated rows, and therefore no
-    // FTS5 trigger work on any article.
+    // A re-ingest changes no rows, so it causes no FTS5 trigger work.
     CHECK(secondDelta.insertedIds.isEmpty());
     CHECK(secondDelta.updatedIds.isEmpty());
     CHECK(countArticles(*db) == 100);
 
-    // The enclosures did not double either (D-009.1).
     const tide::ArticleDetail article = readDetail(*db, firstDelta.insertedIds.value(0));
     CHECK(article.enclosures.size() == 2);
     CHECK(db->integrityCheck() == std::nullopt);
 
-    // A re-ingest is still a fetch, so it logs its own row even though it changed no article.
+    // A re-ingest is still a fetch, so it logs its own row.
     {
         tide::storage::FetchLogRepository logs(*db);
         QVector<tide::storage::FetchLogRow> rows;
@@ -249,7 +244,6 @@ TEST_CASE("test_ingest_replaces_the_enclosure_set_without_duplicates", "[ingest]
     const qint64 articleId = delta.insertedIds.value(0);
     REQUIRE(readDetail(*db, articleId).enclosures.size() == 2);
 
-    // The feed dropped "a" and added "c": the stored set must be exactly {b, c}.
     IngestRequest second = makeRequest(feedId, 1);
     second.items[0].enclosures = {makeEnclosure(QStringLiteral("b")),
                                   makeEnclosure(QStringLiteral("c"))};
@@ -261,7 +255,6 @@ TEST_CASE("test_ingest_replaces_the_enclosure_set_without_duplicates", "[ingest]
     CHECK(urls == QSet<QString>{QStringLiteral("https://cdn.test/media/b.mp3"),
                                 QStringLiteral("https://cdn.test/media/c.mp3")});
 
-    // Repeating the same fetch is idempotent, not additive.
     IngestRequest third = makeRequest(feedId, 1);
     third.items[0].enclosures = {makeEnclosure(QStringLiteral("b")),
                                  makeEnclosure(QStringLiteral("c"))};
@@ -299,7 +292,7 @@ TEST_CASE("test_ingest_changed_title_updates_one_row_and_keeps_read_state", "[in
 
     const tide::ArticleDetail article = readDetail(*db, articleId);
     CHECK(article.title == QStringLiteral("A corrected title"));
-    // A refresh rewrites what the publisher owns and nothing the reader does.
+    // A refresh rewrites publisher fields but not the reader's state.
     CHECK(article.isRead);
     CHECK(article.readAt == kFetchedAt - 5);
     CHECK(db->close() == std::nullopt);
@@ -317,7 +310,7 @@ TEST_CASE("test_ingest_second_fetch_in_the_same_second_classifies_only_the_new_g
     IngestDelta firstDelta;
     REQUIRE(ingest.ingest(first, &firstDelta) == std::nullopt);
 
-    // Same fetched_at: the pre-query, not a timestamp comparison, is what decides "inserted".
+    // Same fetched_at: the pre-query, not a timestamp comparison, decides what counts as inserted.
     IngestRequest second = makeRequest(feedId, 6);
     IngestDelta secondDelta;
     REQUIRE(ingest.ingest(second, &secondDelta) == std::nullopt);
@@ -345,15 +338,14 @@ TEST_CASE("test_ingest_title_and_note_edits_reindex_while_mark_read_does_not", "
     REQUIRE(search(*db, QStringLiteral("Alpha")).size() == 1);
     const double rankBefore = search(*db, QStringLiteral("Alpha")).value(0).searchRank;
 
-    // T1.5 correction 3 — a mark-read must not touch the index, so the rank is bit-identical.
+    // Marking read must not touch the index, so the rank is bit-identical.
     ArticleRepository articles(*db);
     REQUIRE(articles.setRead(articleId, true, kFetchedAt) == std::nullopt);
     const QVector<ArticleListItem> afterRead = search(*db, QStringLiteral("Alpha"));
     REQUIRE(afterRead.size() == 1);
     CHECK(afterRead.value(0).searchRank == rankBefore);
 
-    // An ingest that changes only the title goes through the value-guarded trigger, so the new
-    // text is findable and the old text is gone.
+    // A title-only change must update the index.
     IngestRequest second = makeRequest(feedId, 1);
     second.fetchedAt = kFetchedAt + 60;
     second.items[0].title = QStringLiteral("Beta Gadgets");
@@ -361,7 +353,6 @@ TEST_CASE("test_ingest_title_and_note_edits_reindex_while_mark_read_does_not", "
     CHECK(search(*db, QStringLiteral("Alpha")).isEmpty());
     CHECK(search(*db, QStringLiteral("Beta")).size() == 1);
 
-    // The note is indexed too, and setNote is not an ingest path.
     REQUIRE(articles.setNote(articleId, QStringLiteral("zebra crossing")) == std::nullopt);
     CHECK(search(*db, QStringLiteral("zebra")).size() == 1);
     CHECK(search(*db, QStringLiteral("Alpha")).isEmpty());
@@ -385,7 +376,6 @@ TEST_CASE("test_ingest_delete_leaves_the_fts_index_consistent", "[ingest]") {
     ArticleRepository articles(*db);
     REQUIRE(articles.remove(delta.insertedIds.value(1)) == std::nullopt);
 
-    // The external-content delete trigger ran, so the index and the content table still agree.
     CHECK(db->integrityCheck() == std::nullopt);
     CHECK(search(*db, QStringLiteral("token1")).isEmpty());
     CHECK(search(*db, QStringLiteral("token0")).size() == 1);
@@ -408,12 +398,11 @@ TEST_CASE("test_ingest_missing_published_at_is_stored_at_the_fetch_time", "[inge
 
     const qint64 articleId = delta.insertedIds.value(0);
     const tide::ArticleDetail article = readDetail(*db, articleId);
-    // An item with no published date is not stamped with the epoch: it takes the fetch time.
+    // An item with no published date takes the fetch time, not the epoch.
     CHECK(article.publishedAt == kFetchedAt);
     CHECK(article.fetchedAt == kFetchedAt);
 
-    // A second article published one minute before the fetch sorts below it, which only holds
-    // when the first article's key moved off 1970.
+    // This only sorts below if the first article's sort key is not 1970.
     IngestRequest older = makeRequest(feedId, 1);
     older.items[0].guid = QStringLiteral("guid-older");
     older.items[0].publishedAt = kFetchedAt - 60;
@@ -450,8 +439,7 @@ TEST_CASE("test_ingest_duplicate_guid_inside_one_batch_is_classified_once", "[in
     IngestDelta delta;
     REQUIRE(ingest.ingest(request, &delta) == std::nullopt);
 
-    // One guid, one row, one classification: the later occurrence is what the upsert commits,
-    // so the same id must never be reported as both inserted and updated.
+    // A guid repeated in one batch must not be reported as both inserted and updated.
     CHECK(delta.insertedIds.size() == 1);
     CHECK(delta.updatedIds.isEmpty());
     CHECK(delta.insertedIds.size() + delta.updatedIds.size() == 1);
@@ -479,8 +467,8 @@ TEST_CASE("test_ingest_failed_inner_transaction_leaves_the_outer_transaction_ope
     REQUIRE(FeedRepository(*db).insert(feed, &feedId) == std::nullopt);
 
     {
-        // BEGIN IMMEDIATE cannot nest. This object opened nothing, so its destructor must not
-        // roll back the transaction that was already open.
+        // BEGIN IMMEDIATE cannot nest. This object opened nothing, so its destructor must not roll
+        // back the outer transaction.
         Transaction inner(*db, "test inner");
         REQUIRE(inner.failure().has_value());
     }

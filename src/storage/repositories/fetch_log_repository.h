@@ -1,5 +1,4 @@
-// The `fetch_log` table: one row per fetch attempt, pruned to 50 rows per feed or 30 days
-// (02 §5.4 step 5, §6.2).
+// The `fetch_log` table: one row per fetch attempt, pruned to 50 rows per feed or 30 days.
 #pragma once
 
 #include <QString>
@@ -12,7 +11,7 @@
 namespace tide::storage {
 
 // What one fetch attempt recorded. `httpStatus` 0 and `byteCount` -1 mean "unknown" and are
-// stored as NULL, which is what the diagnostics dialog (05 §7.1) renders as a dash.
+// stored as NULL, which is what the diagnostics dialog renders as a dash.
 struct FetchLogEntry {
     qint64 feedId = 0;
     qint64 startedAt = 0;
@@ -42,8 +41,8 @@ public:
     // Newest first; `limit` bounds the diagnostics dialog's list.
     std::optional<StorageError> recent(qint64 feedId, int limit, QVector<FetchLogRow>* out);
 
-    // 02 §6.2 — deletes rows older than `cutoff` and everything beyond the newest `keepPerFeed`
-    // rows of each feed. `deleted` receives the number of rows removed.
+    // Deletes rows older than `cutoff` and everything beyond the newest `keepPerFeed` rows of
+    // each feed. `deleted` receives the number of rows removed.
     std::optional<StorageError> prune(qint64 cutoffEpoch, int keepPerFeed, int* deleted);
 
 private:

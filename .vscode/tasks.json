@@ -4,7 +4,7 @@
     {
       "label": "conan install (Debug)",
       "type": "shell",
-      "command": "conan install . -of build -s build_type=Debug --build=missing",
+      "command": "conan install . -pr:h conan/macos.profile -of build -s build_type=Debug --build=missing",
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "shared" }
@@ -31,6 +31,7 @@
       "type": "shell",
       "command": "ctest --preset conan-debug",
       "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": ["build (Debug)"],
       "problemMatcher": [],
       "group": { "kind": "test", "isDefault": true },
       "presentation": { "reveal": "always", "panel": "shared" }
@@ -53,16 +54,9 @@
       "problemMatcher": []
     },
     {
-      "label": "probe link (Debug)",
-      "type": "shell",
-      "command": "bash scripts/probe_link.sh conan-debug",
-      "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": []
-    },
-    {
       "label": "conan install (Release)",
       "type": "shell",
-      "command": "conan install . -of build -s build_type=Release --build=missing",
+      "command": "conan install . -pr:h conan/macos.profile -of build -s build_type=Release --build=missing",
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "shared" }

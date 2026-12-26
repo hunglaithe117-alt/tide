@@ -12,8 +12,8 @@ namespace {
 
 constexpr char kRedacted[] = "***";
 
-// Query parameters whose value is a credential (01 §6). Compared against the decoded key,
-// case-insensitively, and exactly: a parameter named "tokens" is pagination, not a secret.
+// Query parameters whose value is a credential. Compared against the decoded key,
+// case-insensitively and exactly: a parameter named "tokens" is pagination, not a secret.
 bool isSensitiveParameter(const QString& decodedKey) {
     const QString key = decodedKey.toLower();
     return key == QLatin1String("token")
@@ -22,8 +22,8 @@ bool isSensitiveParameter(const QString& decodedKey) {
         || key == QLatin1String("auth");
 }
 
-// 01 §6's "log only target_key + redacted host": for these services the URL path is the
-// credential, so nothing but scheme and host may survive.
+// For these services the URL path is the credential, so nothing but scheme and host may
+// survive.
 bool isWebhookUrl(const QUrl& url) {
     const QString host = url.host().toLower();
     const QString path = url.path();

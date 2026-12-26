@@ -1,14 +1,11 @@
-// Structured logging with mandatory URL redaction (01 §6).
+// Structured logging with mandatory URL redaction.
 //
-// Every subsystem logs through a named logger from Logger::get("db") and so on. The rotating
-// file sink at ~/Library/Logs/Tide/tide.log (5 MB × 3) is the shipped diagnostic record; Debug
-// builds mirror it to stderr. Nothing writes to stdout, because the `--smoke` JSON line is the
-// only thing this program prints there (01 §4.2).
+// Every subsystem logs through a named logger from Logger::get("db") and so on. The rotating file
+// sink is ~/Library/Logs/Tide/tide.log (5 MB x 3); Debug builds mirror it to stderr. Nothing is
+// logged to stdout, which is reserved for the `--smoke` JSON line.
 //
-// A URL never reaches a log record as text: logUrl() runs core::redactUrlForLog() first, and
-// the lint case in tests/unit/test_log_redaction.cpp flags call sites that try to format one
-// themselves. Wheel reinvention here is the one mistake that leaks a webhook or an IMAP
-// password into a file a user will mail to support.
+// Never format a URL into a log message yourself: use logUrl(), which redacts it first. A raw URL
+// can leak a webhook or password into a log file a user sends to support.
 #pragma once
 
 #include <QString>
@@ -22,7 +19,7 @@
 
 namespace tide::core {
 
-// 01 §6 — accepted by `--log-level=` and, in phase 4, by `logging.level`.
+// Accepted by `--log-level=`.
 enum class LogLevel { Trace, Debug, Info, Warn, Error, Critical, Off };
 
 struct LogConfig {
@@ -46,9 +43,8 @@ public:
     // without naming a subsystem still lands in this sink rather than spdlog's stdout one.
     static bool init(const LogConfig& config, QString* error = nullptr);
 
-    // One of the nine 01 §6 subsystem names: app, net, parse, db, sched, rules, sync, ai, ui.
-    // An unknown name is created on demand rather than rejected; a new subsystem must not need
-    // an edit here first.
+    // Subsystem names: app, net, parse, db, sched, rules, sync, ai, ui. An unknown name is created
+    // on demand rather than rejected.
     static std::shared_ptr<spdlog::logger> get(std::string_view name);
 
     // Flushes and drops this module's references, then returns spdlog's default logger to a null
@@ -64,16 +60,14 @@ public:
     // `ok` is set false, and the value is Info, for anything else.
     static LogLevel parseLevel(const QString& text, bool* ok);
 
-    // ~/Library/Logs/Tide, or the TIDE_LOG_DIR override when that is set. The override exists so
-    // a test (or a support run) can prove where the file sink went without touching the real
-    // user log; it never changes the default for a normal launch (01 §6).
+    // ~/Library/Logs/Tide, or the TIDE_LOG_DIR override when that is set. The override lets a test
+    // or support run see where the file sink went without touching the real user log.
     static QString defaultLogDirectory();
     static QString defaultLogFile();  // defaultLogDirectory()/tide.log
 };
 
-// 01 §6 — the only supported way to log a URL. The record reads `<context> url=<redacted>`;
-// the redacted form is core::redactUrlForLog()'s, which removes userinfo, credential query
-// values and webhook paths.
+// The only supported way to log a URL. The record reads `<context> url=<redacted>`, with
+// userinfo, credential query values and webhook paths removed.
 void logUrl(const std::shared_ptr<spdlog::logger>& logger, spdlog::level::level_enum level,
             std::string_view context, const QUrl& url);
 

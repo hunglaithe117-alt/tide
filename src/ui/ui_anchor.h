@@ -1,4 +1,4 @@
-// Anchor for tide_ui until T4.1 lands MainWindow. Deleted by T4.1.
+// Placeholder for tide_ui until the real UI code is added.
 #pragma once
 
 #include <QString>

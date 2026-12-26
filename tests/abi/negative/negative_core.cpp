@@ -1,4 +1,4 @@
-// Must not compile: tide_core has no Qt6::Gui on its link interface (01 §2, D-004).
+// Must not compile: tide_core does not link Qt6::Gui.
 #include <QImage>
 
 int main() {

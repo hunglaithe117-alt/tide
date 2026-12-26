@@ -1,8 +1,5 @@
-// 02 §3.2 — the migration protocol: fresh file, current file, failed migration, newer file.
-//
-// The runner takes a span so a broken migration can be injected without a .qrc entry (T1.3
-// correction 1); these cases are the only way to prove the rollback, since the frozen 001 is
-// valid by construction.
+// Migrations on a fresh, current, failing and newer database file. The runner takes a span so
+// a broken migration can be injected to test rollback.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
@@ -26,7 +23,7 @@ namespace {
 
 constexpr const char* kTideDbName = "tide.db";
 
-// A minimal stand-in for 001 when the case needs a second migration behind it.
+// A minimal stand-in for 001 when a case needs a second migration after it.
 constexpr const char* kMinimalV1 =
     "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
     "CREATE TABLE probe (id INTEGER PRIMARY KEY, note TEXT NOT NULL);";
@@ -52,38 +49,36 @@ int schemaVersionOf(Database& db) {
 
 }  // namespace
 
-// Deliberately taken during static initialization, before main() and before any Database::open():
-// this is the order in which a process that asks for the migrations first would see the table.
-// The generated qrc initializer is in a static library, so it has not run yet at this point.
+// Deliberately runs during static initialization, when the static library's qrc initializer
+// has not run yet.
 const QSpan<const tide::storage::Migration> kStartupMigrations =
         tide::storage::defaultMigrations();
 
 TEST_CASE("test_migration_table_is_usable_before_any_database_open", "[migration]") {
     // A table built from an unregistered :/migrations resource freezes empty SQL for the rest of
     // the process, which only shows up as a migration failure much later.
-    REQUIRE(kStartupMigrations.size() == 1);
+    REQUIRE(kStartupMigrations.size() == 5);
     CHECK(kStartupMigrations.front().version == 1);
     CHECK_FALSE(kStartupMigrations.front().sql.isEmpty());
     CHECK(kStartupMigrations.front().sql.contains("CREATE TABLE"));
 }
 
 TEST_CASE("test_migration_compiled_in_table_matches_the_bundle", "[migration]") {
-    // The resource is compiled into tide_storage, and a test binary is a static-library consumer
-    // too: reading it here fails unless storage_resources.cpp anchors the initialiser (T1.3
-    // correction 1).
+    // A test binary also consumes tide_storage as a static library, so reading the resource fails
+    // unless it is explicitly initialised.
     tide::storage::initStorageResources();
 
     QFile resource(QStringLiteral(":/migrations/001_init.sql"));
     REQUIRE(resource.open(QIODevice::ReadOnly));
 
     const auto table = tide::storage::defaultMigrations();
-    REQUIRE(table.size() == 1);
+    REQUIRE(table.size() == 5);
     CHECK(table.front().version == 1);
-    CHECK(table.front().version <= tide::storage::kMaxSupportedSchemaVersion);
+    CHECK(table.back().version == tide::storage::kMaxSupportedSchemaVersion);
     CHECK(table.front().sql == resource.readAll());
 }
 
-TEST_CASE("test_migration_fresh_database_migrates_to_v1", "[migration]") {
+TEST_CASE("test_migration_fresh_database_migrates_to_the_newest_version", "[migration]") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     StorageError error;
@@ -94,8 +89,8 @@ TEST_CASE("test_migration_fresh_database_migrates_to_v1", "[migration]") {
     INFO(detail(migrated));
     REQUIRE(migrated == std::nullopt);
 
-    CHECK(schemaVersionOf(*db) == 1);
-    // The frozen schema, FTS5 triggers included, has to survive its own integrity checks.
+    CHECK(schemaVersionOf(*db) == tide::storage::kMaxSupportedSchemaVersion);
+    // The schema, FTS5 triggers included, must pass its own integrity checks.
     const auto integrity = db->integrityCheck();
     INFO(detail(integrity));
     CHECK(integrity == std::nullopt);
@@ -117,14 +112,13 @@ TEST_CASE("test_migration_second_open_does_not_rerun_the_migration", "[migration
     auto reopened = Database::open(path, &error);
     REQUIRE(reopened.has_value());
 
-    // 001 creates `meta`; if the runner executed it again this would fail with "table meta
-    // already exists". Running clean is the proof that the version check short-circuits.
+    // Running cleanly proves the version check skips an applied migration.
     const std::array<Migration, 1> rerun{
         Migration{1, "001_init", "CREATE TABLE meta (key TEXT PRIMARY KEY);"}};
     const auto repeated = MigrationRunner(rerun).run(*reopened);
     INFO(detail(repeated));
     CHECK(repeated == std::nullopt);
-    CHECK(schemaVersionOf(*reopened) == 1);
+    CHECK(schemaVersionOf(*reopened) == tide::storage::kMaxSupportedSchemaVersion);
 }
 
 TEST_CASE("test_migration_corrupt_migration_rolls_back_to_previous_version", "[migration]") {
@@ -143,17 +137,51 @@ TEST_CASE("test_migration_corrupt_migration_rolls_back_to_previous_version", "[m
     CHECK(failed->code == StorageErrorCode::Migration);
     CHECK(failed->context.contains(QStringLiteral("002_corrupt")));
 
-    // Atomicity is per migration (T1.3 correction 3): 001 stays applied, 002 leaves nothing.
+    // Atomicity is per migration: 001 stays applied, 002 leaves nothing.
     CHECK(schemaVersionOf(*db) == 1);
     CHECK(db->integrityCheck() == std::nullopt);
 
-    // `later` exists only if the failed CREATE TABLE survived, so a corrected 002 that recreates
-    // the same table applies cleanly only when the rollback really happened.
+    // Recreating `later` succeeds only if the failed migration was really rolled back.
     const std::array<Migration, 1> fixed{Migration{2, "002_fixed", kFixedV2}};
     const auto retried = MigrationRunner(fixed).run(*db);
     INFO(detail(retried));
     REQUIRE(retried == std::nullopt);
     CHECK(schemaVersionOf(*db) == 2);
+}
+
+TEST_CASE("test_migration_repairs_a_database_that_applied_the_first_003", "[migration]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QLatin1String(kTideDbName));
+    StorageError error;
+    {
+        auto db = Database::open(path, &error);
+        REQUIRE(db.has_value());
+        const auto shipped = tide::storage::defaultMigrations();
+        // What 003 held before it was edited.
+        const std::array<Migration, 3> old{
+                shipped[0], shipped[1],
+                Migration{3, "003_first",
+                          "CREATE INDEX idx_article_hidden ON article (id) WHERE is_hidden = 1;"
+                          "CREATE INDEX idx_article_page_feed ON article (feed_id);"}};
+        REQUIRE(MigrationRunner(old).run(*db) == std::nullopt);
+        REQUIRE(db->close() == std::nullopt);
+    }
+
+    auto db = tide::storage::openMigrated(path, &error);
+    INFO(detail(error));
+    REQUIRE(db.has_value());
+    CHECK(schemaVersionOf(*db) == tide::storage::kMaxSupportedSchemaVersion);
+    // The list queries name these two, so preparing against them fails when one is missing.
+    for (const char* index : {"idx_article_page_cover", "idx_article_feed_cover"}) {
+        QString plan;
+        const auto failure = db->explain(
+                QStringLiteral("SELECT id FROM article INDEXED BY %1 WHERE is_hidden = 0")
+                        .arg(QLatin1String(index)),
+                {}, &plan);
+        INFO(index << ": " << detail(failure));
+        CHECK(failure == std::nullopt);
+    }
 }
 
 TEST_CASE("test_migration_newer_schema_is_refused_with_downgrade_message", "[migration]") {
@@ -164,8 +192,7 @@ TEST_CASE("test_migration_newer_schema_is_refused_with_downgrade_message", "[mig
     {
         auto db = Database::open(path, &error);
         REQUIRE(db.has_value());
-        // A 99 is only reachable through an injected table; the point is that this build refuses
-        // to write to (or migrate down) a database that came from a newer one.
+        // This build must refuse to write to (or downgrade) a database from a newer one.
         const std::array<Migration, 2> future{
             Migration{1, "001_probe", kMinimalV1},
             Migration{99, "099_future", "CREATE TABLE future (id INTEGER PRIMARY KEY);"},

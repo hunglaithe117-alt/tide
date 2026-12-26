@@ -1,12 +1,12 @@
-// Bounded, single-source online backup (02 §6.3, D-008).
+// Bounded, single-source online backup.
 //
 // sqlite3_backup_step copies pages from the live connection into a destination snapshot; the
 // source keeps its read transaction open between steps, so the backup is chunked (256 pages per
 // Background tick by default), has a hard wall-clock cap, and is aborted by the cancel hook the
-// engine runs before wal_checkpoint(TRUNCATE) at shutdown (02 §4.1). A backup that would not fit
-// is refused before the temporary file is created: the reservation uses the database's own
+// engine runs before wal_checkpoint(TRUNCATE) at shutdown. A backup that would not fit is
+// refused before the temporary file is created: the reservation uses the database's own
 // `page_count * page_size`, not the file size, because the file size ignores the `-wal` and the
-// retained snapshots are peak usage (D-014 correction 2).
+// retained snapshots are peak usage.
 //
 // All sqlite3 handles live in storage-thread state. The public methods are callable from the
 // owning thread; the posted ticks and the cancel hook run on the storage thread.
@@ -28,7 +28,7 @@
 
 namespace tide::storage {
 
-// D-014 — `keep + 1` snapshots are the peak: the one being written plus the retained ones.
+// `keep + 1` snapshots are the peak: the one being written plus the retained ones.
 inline constexpr int kBackupKeep = 3;
 inline constexpr qint64 kBackupReserveBytes = 256LL * 1024 * 1024;
 inline constexpr int kBackupPagesPerStep = 256;
@@ -42,8 +42,8 @@ struct BackupOptions {
     std::chrono::milliseconds interStepDelay{0};
     std::chrono::milliseconds maxDuration{kBackupWallClockCap};
     qint64 reserveBytes = kBackupReserveBytes;
-    // A cap/capacity failure retries at the next idle window (02 §6.3); a test that exercises
-    // the failure path turns this off so it can inspect the directory.
+    // A cap/capacity failure retries at the next idle window; a test that exercises the failure
+    // path turns this off so it can inspect the directory.
     bool autoRetry = true;
     std::chrono::milliseconds retryDelay{30000};
 };

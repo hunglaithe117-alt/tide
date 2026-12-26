@@ -1,6 +1,5 @@
-// staggerNextFetch() pacing from 03 §3.3: a bulk import is dispatched in batches of `batch`
-// feeds, and consecutive batches are `gapSec` apart. Expected values are derived from that
-// contract, not from re-running the arithmetic.
+// staggerNextFetch(): a bulk import is dispatched in batches of `batch` feeds, `gapSec` apart.
+// Expected values come from that rule, not from re-running the arithmetic.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QtGlobal>
@@ -17,8 +16,7 @@ constexpr qint64 kNow = 1'700'000'000;
 
 TEST_CASE("test_stagger_next_fetch_puts_every_feed_of_a_batch_on_the_same_second",
           "[schedule_math]") {
-    // The default batch is 20 and the default gap 15 s: the gap separates batches, it is not a
-    // per-feed offset.
+    // Default batch 20, default gap 15 s: the gap separates batches, it is not per feed.
     for (int index = 0; index < 20; ++index) {
         REQUIRE(staggerNextFetch(index, kNow) == kNow);
     }
@@ -33,7 +31,6 @@ TEST_CASE("test_stagger_next_fetch_opens_a_new_batch_at_the_batch_size", "[sched
     REQUIRE(staggerNextFetch(39, kNow, 20, 15) == kNow + 15);
     REQUIRE(staggerNextFetch(40, kNow, 20, 15) == kNow + 30);
 
-    // The batch size and gap are the caller's; nothing is hard-coded.
     REQUIRE(staggerNextFetch(4, kNow, 5, 60) == kNow);
     REQUIRE(staggerNextFetch(5, kNow, 5, 60) == kNow + 60);
 }
@@ -57,6 +54,5 @@ TEST_CASE("test_stagger_next_fetch_is_monotonic_across_100_feeds", "[schedule_ma
         previous = due;
     }
 
-    // Five batches open at now, now+15, now+30, now+45 and now+60.
     REQUIRE(staggerNextFetch(99, kNow) == kNow + 4 * 15);
 }

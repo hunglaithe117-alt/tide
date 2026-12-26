@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!DOCTYPE rss PUBLIC "-//Netscape Communications//DTD RSS 0.91//EN" "http://my.netscape.com/publish/formats/rss-0.91.dtd">
+<rss version="0.91">
+  <channel>
+    <title>Old News</title>
+    <link>http://old.example/</link>
+    <description>A feed from 1999&nbsp;or so</description>
+    <image><title>Logo</title><url>http://old.example/logo.gif</url><link>http://old.example/</link></image>
+    <item><title>First &eacute;dition</title><link>http://old.example/1</link><description>One &lt;b&gt;bold&lt;/b&gt; word</description></item>
+    <item><title>Second</title><link>http://old.example/2</link></item>
+  </channel>
+</rss>

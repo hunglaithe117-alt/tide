@@ -1,10 +1,7 @@
-// 08 §4 test 7 — chunked online backup during writes, its failure paths, rotation and the
-// nightly maintenance sequence (02 §6.3, D-008).
+// Online backup during writes, its failure paths, rotation and the nightly maintenance run.
 //
-// The tests drive BackupService/MaintenanceService through StorageEngine and open the finished
-// snapshot with Database::open, so no test includes <sqlite3.h> or links SQLite3 (T1.3
-// correction 2). A snapshot is validated the way a user would use it: opened standalone, then
-// checked with PRAGMA integrity_check and the FTS5 integrity-check behind Database::integrityCheck.
+// Snapshots are validated by opening them standalone with Database::open and running
+// Database::integrityCheck (PRAGMA integrity_check plus the FTS5 check).
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -110,7 +107,6 @@ bool waitForFile(const QString& path, int timeoutMs = 5000) {
     return true;
 }
 
-// Every snapshot or half-written snapshot in a backup directory.
 QStringList backupFiles(const QString& directory) {
     QDir dir(directory);
     if (!dir.exists()) {
@@ -138,8 +134,7 @@ qint64 createFeed(StorageEngine& engine, const QString& key) {
     return future.result();
 }
 
-// One transaction per command would compete with the backup's source read transaction; these
-// are the same autocommit upserts ingest uses, so the writes are exactly what the live app does.
+// The same autocommit upserts ingest uses, so the writes match what the live app does.
 int insertArticles(StorageContext& context, qint64 feedId, int firstNumber, int count) {
     ArticleRepository articles(context.db);
     for (int index = 0; index < count; ++index) {
@@ -168,8 +163,8 @@ void fillArticles(StorageEngine& engine, qint64 feedId, int count) {
     REQUIRE(future.result() == count);
 }
 
-// Delivers whatever the storage thread posted to this thread (a backup signal or a deferred
-// retry) for the given window.
+// Delivers what the storage thread posted to this thread (a backup signal or a deferred retry)
+// during the given window.
 void pumpFor(std::chrono::milliseconds duration) {
     const auto deadline = std::chrono::steady_clock::now() + duration;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -223,8 +218,8 @@ TEST_CASE("test_backup_during_writes_opens_standalone_and_passes_integrity", "[b
     options.autoRetry = false;
     BackupService backup(engine, options);
 
-    // 08 §4 test 7 — the snapshot is taken while rows keep arriving. The first tick is already
-    // queued, so the write commands below run between subsequent ticks.
+    // The snapshot is taken while rows keep arriving. The first tick is already queued, so the
+    // writes below run between later ticks.
     const QFuture<BackupResult> snapshot = backup.backupNow(QStringLiteral("snapshot"));
 
     QVector<QFuture<int>> writes;
@@ -246,8 +241,8 @@ TEST_CASE("test_backup_during_writes_opens_standalone_and_passes_integrity", "[b
         CHECK(write.result() == 20);
     }
 
-    // 02 §6.3 — once the backup has finished, the source's read transaction is gone, so a
-    // truncating checkpoint is no longer a no-op.
+    // Once the backup has finished, its read transaction is gone, so a truncating checkpoint is no
+    // longer a no-op.
     auto checkpoint = engine.submit(StoragePriority::Interactive, [](StorageContext& context) {
         return context.db.walCheckpoint(WalCheckpoint::Truncate);
     });
@@ -259,8 +254,6 @@ TEST_CASE("test_backup_during_writes_opens_standalone_and_passes_integrity", "[b
 
     engine.close();
 
-    // The snapshot is a standalone database: open it without the source connection and run both
-    // integrity checks on it.
     StorageError error;
     auto snapshotDb = Database::open(result.path, &error);
     INFO(error.message.toStdString());
@@ -293,8 +286,8 @@ TEST_CASE("test_backup_wall_clock_cap_aborts_and_leaves_no_temporary_file", "[ba
     INFO(result.reason.toStdString());
     CHECK(result.reason.contains(QStringLiteral("wall-clock")));
     CHECK_FALSE(backup.inFlight());
-    // The attempt created the .tmp, opened the destination and backup handles, then hit the cap:
-    // both handles are finished and the .tmp is deleted.
+    // The attempt created the .tmp and opened both handles before hitting the cap; it must close
+    // them and delete the .tmp.
     CHECK(backupFiles(options.directory).isEmpty());
     engine.close();
 }
@@ -328,7 +321,6 @@ TEST_CASE("test_backup_rotation_keeps_the_newest_three_snapshots", "[backup]") {
     CHECK(QFile::exists(completed.at(1)));
     CHECK(QFile::exists(completed.at(2)));
     CHECK(QFile::exists(completed.at(3)));
-    // The oldest snapshot was pruned by the newest completion.
     CHECK_FALSE(QFile::exists(completed.at(0)));
     engine.close();
 }
@@ -352,13 +344,12 @@ TEST_CASE("test_backup_cancel_hook_aborts_an_in_flight_backup", "[backup]") {
     REQUIRE(waitForFile(dir.filePath(QStringLiteral("backups/tide-canceled.db.tmp"))));
     CHECK(backup.inFlight());
 
-    // Shutdown runs the registered hook before wal_checkpoint(TRUNCATE), which finishes the
-    // backup handle and deletes the .tmp; the tests observe the file system afterwards.
+    // Shutdown runs the registered hook before wal_checkpoint(TRUNCATE); the hook finishes the
+    // backup handle and deletes the .tmp.
     engine.close();
 
     CHECK_FALSE(backup.inFlight());
     CHECK(backupFiles(options.directory).isEmpty());
-    // The future was completed by the hook, not left pending.
     CHECK(future.isFinished());
     CHECK_FALSE(future.result().ok);
 }
@@ -373,7 +364,7 @@ TEST_CASE("test_backup_capacity_precheck_refuses_before_creating_a_file", "[back
 
     BackupOptions options;
     options.directory = dir.filePath(QStringLiteral("backups"));
-    options.reserveBytes = 1LL << 60;  // More free space than any test volume has.
+    options.reserveBytes = 1LL << 60;
     options.autoRetry = false;
     BackupService backup(engine, options);
 
@@ -402,9 +393,8 @@ TEST_CASE("test_backup_completed_signal_arrives_once_on_the_owning_thread", "[ba
     options.autoRetry = false;
     BackupService backup(engine, options);
 
-    // The queued QMetaObject::invokeMethod in finishAttempt() is the UAF fix: the signal is
-    // posted to the service's own thread instead of emitted from the storage thread, and it is
-    // posted exactly once per attempt.
+    // Use-after-free fix: finishAttempt() posts the signal to the service's own thread instead of
+    // emitting it from the storage thread, exactly once per attempt.
     QThread* const ownerThread = QThread::currentThread();
     QThread* emissionThread = nullptr;
     QObject::connect(&backup, &BackupService::backupCompleted, &backup,
@@ -429,8 +419,8 @@ TEST_CASE("test_backup_completed_signal_arrives_once_on_the_owning_thread", "[ba
     CHECK(completedSpy.at(0).at(0).toString() == result.path);
     CHECK(failedSpy.count() == 0);
 
-    // A queued emission can only arrive on the owning thread, and the direct-connection probe
-    // proves it did: the receiver ran here, not on the storage thread.
+    // The direct-connection probe shows the receiver ran on the owning thread, not the storage
+    // thread.
     CHECK(emissionThread == ownerThread);
     CHECK(emissionThread == QThread::currentThread());
     engine.close();
@@ -447,8 +437,6 @@ TEST_CASE("test_backup_failed_signal_carries_the_reason_once_on_the_owning_threa
 
     BackupOptions options;
     options.directory = dir.filePath(QStringLiteral("backups"));
-    // The capacity pre-check refuses before a file exists, so the attempt fails with a reason
-    // the signal has to carry.
     options.reserveBytes = 1LL << 60;
     options.autoRetry = false;
     BackupService backup(engine, options);
@@ -518,8 +506,7 @@ TEST_CASE("test_maintenance_runs_the_nightly_sequence_twice", "[backup]") {
     CHECK(first.backupOk);
     CHECK(QFile::exists(first.backupPath));
 
-    // 02 §6.3 — the sequence is idempotent; a second pass checks the index again, vacuums a
-    // no-op and takes a fresh snapshot.
+    // A second pass is safe: it checks the index again, vacuums nothing and takes a new snapshot.
     const QFuture<MaintenanceReport> secondFuture = maintenance.runOnce(run);
     REQUIRE(waitFuture(secondFuture));
     const MaintenanceReport second = secondFuture.result();
@@ -544,8 +531,8 @@ TEST_CASE("test_backup_destroyed_before_its_auto_retry_does_not_reach_a_dead_ser
 
     BackupOptions options;
     options.directory = dir.filePath(QStringLiteral("backups"));
-    // The capacity pre-check refuses before any file is created, so the failing attempt arms the
-    // auto-retry and the service is destroyed while that retry is still deferred.
+    // The capacity pre-check fails the attempt, which arms the auto-retry; the service is then
+    // destroyed while that retry is still pending.
     options.reserveBytes = 1LL << 60;
     options.retryDelay = std::chrono::milliseconds{50};
 
@@ -555,9 +542,8 @@ TEST_CASE("test_backup_destroyed_before_its_auto_retry_does_not_reach_a_dead_ser
     REQUIRE_FALSE(first.result().ok);
     backup.reset();
 
-    // Past the retry delay the posted retry runs with no owner left. Reaching the assertions
-    // below is the liveness check: the old owner-dereferencing lambda crashed the storage thread
-    // here, and the queued backupFailed is discarded with the destroyed object instead.
+    // The retry now fires with no owner. Reaching the assertions below proves the storage thread
+    // survived (it used to crash here).
     pumpFor(std::chrono::milliseconds{400});
 
     auto probe = engine.submit(StoragePriority::Interactive, [](StorageContext&) { return 42; });
@@ -577,8 +563,8 @@ TEST_CASE("test_backup_on_a_never_started_engine_resolves_a_failure_future", "[b
     options.directory = dir.filePath(QStringLiteral("backups"));
     BackupService backup(engine, options);
 
-    // Nothing will ever run the posted tick, so the attempt must complete here. The bounded wait
-    // fails the test instead of hanging it.
+    // Nothing will run the posted tick, so the attempt must complete here. The bounded wait fails
+    // the test instead of hanging it.
     const QFuture<BackupResult> future = backup.backupNow(QStringLiteral("no-engine"));
     REQUIRE(waitFuture(future, 5000));
     const BackupResult result = future.result();
@@ -632,8 +618,8 @@ TEST_CASE("test_backup_with_the_same_stamp_replaces_the_existing_snapshot", "[ba
     INFO(firstResult.reason.toStdString());
     REQUIRE(firstResult.ok);
 
-    // QFile::rename refuses an existing destination: without removing it first the second attempt
-    // publishes nothing and the snapshot that is on disk is the stale one.
+    // QFile::rename refuses to overwrite, so without removing the old file first the second
+    // snapshot is never published.
     const QFuture<BackupResult> second = backup.backupNow(QStringLiteral("same-stamp"));
     REQUIRE(waitFuture(second));
     const BackupResult secondResult = second.result();
@@ -678,8 +664,8 @@ TEST_CASE("test_maintenance_service_destroyed_with_a_queued_run_does_not_crash",
     MaintenanceOptions run;
     run.nowEpoch = kNow;
 
-    // The run is queued, not started; ~MaintenanceService waits for it before backup_ and the
-    // prune schedule die, so the command never reaches a destroyed object.
+    // The run is queued, not started; ~MaintenanceService waits for it before its members are
+    // destroyed.
     const QFuture<MaintenanceReport> future = maintenance->runOnce(run);
     maintenance.reset();
 

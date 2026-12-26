@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 
+#include "storage/repositories/article_list_repository.h"
 #include "storage/repositories/statement.h"
 #include "storage/repositories/transaction.h"
 
@@ -31,15 +32,17 @@ ArticleListItem readListItem(const Statement& statement, bool withSearchColumns)
     item.hasEnclosure = statement.boolean(ListHasEnclosure);
     item.hasTags = statement.boolean(ListHasTags);
     if (withSearchColumns) {
-        item.searchSnippet = statement.text(ListSnippet);
+        item.searchSnippet = statement.text(ListSnippet)
+                                     .toHtmlEscaped()
+                                     .replace(QChar(2), QStringLiteral("<b>"))
+                                     .replace(QChar(3), QStringLiteral("</b>"));
         item.searchRank = statement.real(ListRank);
     }
     return item;
 }
 
-// Every IN list this repository builds is bounded by the undo block size (02 §5.5): it is a
-// batch size that has already been argued for, and it keeps a 300-item ingest well under any
-// SQLite build's variable limit.
+// Every IN list this repository builds is bounded by the undo block size: that keeps a
+// 300-item ingest well under any SQLite build's variable limit.
 constexpr qsizetype kInListChunk = kUndoChunkSize;
 
 const QString kDetailColumns =
@@ -76,9 +79,9 @@ ExtractStatus extractStatusFromInt(int value) {
     }
 }
 
-// 02 §6.1 — the two hard protection rules, spelled once and ANDed into every retention
-// statement: never delete `is_starred = 1`, never delete `is_read = 0 AND fetched_at > cutoff`.
-// The cutoff bind belongs to the caller, so its placeholder index is a parameter.
+// The two hard protection rules, spelled once and ANDed into every retention statement: never
+// delete `is_starred = 1`, never delete `is_read = 0 AND fetched_at > cutoff`. The cutoff
+// bind belongs to the caller, so its placeholder index is a parameter.
 QString retentionEligiblePredicate(int cutoffBind) {
     return QStringLiteral("is_starred = 0 AND (is_read = 1 OR fetched_at <= ?%1)")
             .arg(cutoffBind);
@@ -147,6 +150,71 @@ std::optional<StorageError> ArticleRepository::page(const tide::ArticleQuery& qu
         }
         out->append(readListItem(statement, search));
     }
+    return std::nullopt;
+}
+
+std::optional<StorageError> ArticleRepository::page(const tide::ArticleQuery& query,
+                                                    const PageFilter& filter,
+                                                    int duplicateWindowHours,
+                                                    QVector<ArticleListItem>* out) {
+    tide::ArticleQuery rows = query;
+    rows.collapseDuplicates = false;
+    if (!query.collapseDuplicates || query.sort == tide::SortOrder::RelevanceAsc) {
+        return page(rows, filter, out);
+    }
+    // Row lists narrow the page, not the view the groups are formed in.
+    PageFilter view = filter;
+    view.ids.clear();
+    view.hashes.clear();
+    ArticleListRepository groups(db_);
+    int wanted = query.limit;
+    while (true) {
+        QVector<ArticleListItem> chunk;
+        if (auto failure = page(rows, filter, &chunk)) return failure;
+        if (chunk.isEmpty()) return std::nullopt;
+
+        QStringList hashes;
+        for (const ArticleListItem& item : std::as_const(chunk)) hashes.append(item.hash);
+        hashes.removeDuplicates();
+        QVector<ArticleListItem> copies;
+        if (auto failure = groups.sameHash(query.scope, view, hashes, &copies)) return failure;
+        QVector<DuplicateKey> keys;
+        keys.reserve(copies.size());
+        for (const ArticleListItem& item : std::as_const(copies)) {
+            keys.append(DuplicateKey{item.id, item.feedId, item.hash, item.publishedAt});
+        }
+        const DuplicateGroups grouped =
+                groupDuplicates(keys, qint64{std::max(duplicateWindowHours, 0)} * 3600);
+
+        for (ArticleListItem& item : chunk) {
+            if (grouped.primaryOf.value(item.id, item.id) != item.id) continue;
+            item.duplicateCount = grouped.count.value(item.id, 0);
+            out->append(item);
+            if (--wanted == 0) return std::nullopt;
+        }
+        if (chunk.size() < query.limit) return std::nullopt;
+        rows.cursor = tide::KeysetCursor::forDate(chunk.last().publishedAt, chunk.last().id);
+    }
+}
+
+std::optional<StorageError> ArticleRepository::count(const tide::Scope& scope,
+                                                     const PageFilter& filter, int* out) {
+    PreparedQuery prepared;
+    if (auto failure = buildCountQuery(scope, filter, &prepared)) {
+        return failure;
+    }
+    Statement statement(db_, prepared, "article count");
+    if (auto failure = statement.failure()) {
+        return failure;
+    }
+    if (auto failure = statement.bindAll(prepared.binds)) {
+        return failure;
+    }
+    bool row = false;
+    if (auto failure = statement.step(&row)) {
+        return failure;
+    }
+    *out = row ? statement.integer(0) : 0;
     return std::nullopt;
 }
 
@@ -458,8 +526,8 @@ std::optional<StorageError> ArticleRepository::remove(qint64 articleId) {
 std::optional<StorageError> ArticleRepository::existingIds(qint64 feedId,
                                                            const QVector<QString>& guids,
                                                            QHash<QString, qint64>* out) {
-    // 02 §5.4 step 1. The IN list is chunked so a 300-item batch stays well under SQLite's
-    // variable limit on any build, and the index is UNIQUE(feed_id, guid) — one lookup per guid.
+    // The IN list is chunked so a 300-item batch stays well under SQLite's variable limit on any
+    // build, and the index is UNIQUE(feed_id, guid) — one lookup per guid.
     const qsizetype chunkSize = kInListChunk;
     for (qsizetype start = 0; start < guids.size(); start += chunkSize) {
         const qsizetype end = std::min(start + chunkSize, guids.size());
@@ -501,25 +569,31 @@ std::optional<StorageError> ArticleRepository::existingIds(qint64 feedId,
 std::optional<StorageError> ArticleRepository::upsert(qint64 feedId, const IngestArticle& article,
                                                       qint64 fetchedAt, qint64 knownId,
                                                       UpsertOutcome* outcome) {
-    // 02 §5.4 step 2. Never INSERT OR REPLACE: replacing the row changes its rowid and the
-    // external-content FTS index keeps pointing at the old one.
+    // Never INSERT OR REPLACE: replacing the row changes its rowid and the external-content FTS
+    // index keeps pointing at the old one.
     //
     // The DO UPDATE set deliberately excludes fetched_at (the 30-day unread protection is
     // anchored to the first ingest), is_read, is_starred, read_at, note and every extraction
-    // column: a refresh must not undo what the reader did or redo what the extractor did.
+    // column: a refresh must not undo what the reader did or redo what the extractor did. For the
+    // same reason a teaser never overwrites the searchable text that extraction put in its place.
     Statement statement(
             db_,
             "INSERT INTO article (feed_id, guid, url, title, author, published_at, fetched_at, "
-            "summary, content_html, content_text, hash) "
-            "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) "
+            "summary, content_html, content_text, hash, word_count) "
+            "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) "
             "ON CONFLICT(feed_id, guid) DO UPDATE SET "
             "url = excluded.url, title = excluded.title, author = excluded.author, "
-            "published_at = excluded.published_at, summary = excluded.summary, "
-            "content_html = excluded.content_html, content_text = excluded.content_text, "
+            "published_at = CASE WHEN ?13 THEN excluded.published_at ELSE published_at END, "
+            "summary = excluded.summary, content_html = excluded.content_html, "
+            "content_text = CASE WHEN extract_status = 1 AND excluded.word_count < ?14 "
+            "               THEN content_text ELSE excluded.content_text END, "
+            "word_count = CASE WHEN extract_status = 1 AND excluded.word_count < ?14 "
+            "             THEN word_count ELSE excluded.word_count END, "
             "hash = excluded.hash "
             "WHERE article.title IS NOT excluded.title "
             "   OR article.content_html IS NOT excluded.content_html "
-            "   OR article.content_text IS NOT excluded.content_text "
+            "   OR (article.content_text IS NOT excluded.content_text "
+            "       AND NOT (article.extract_status = 1 AND excluded.word_count < ?14)) "
             "   OR article.summary IS NOT excluded.summary "
             "   OR article.url IS NOT excluded.url "
             "   OR article.author IS NOT excluded.author "
@@ -528,20 +602,23 @@ std::optional<StorageError> ArticleRepository::upsert(qint64 feedId, const Inges
     if (auto failure = statement.failure()) {
         return failure;
     }
-    const std::array<std::optional<StorageError>, 11> binds{
+    const std::array<std::optional<StorageError>, 14> binds{
         statement.bind(1, feedId),
         statement.bind(2, article.guid),
         bindNullIfEmpty(statement, 3, article.url),
         bindNullIfEmpty(statement, 4, article.title),
         bindNullIfEmpty(statement, 5, article.author),
         // An item without a publication date is positioned at its fetch time, never at the
-        // epoch: published_at is the keyset and retention sort key (02 §5.1, §6.1).
+        // epoch: published_at is the keyset and retention sort key.
         statement.bind(6, article.publishedAt > 0 ? article.publishedAt : fetchedAt),
         statement.bind(7, fetchedAt),
         bindNullIfEmpty(statement, 8, article.summary),
         bindNullIfEmpty(statement, 9, article.contentHtml),
         bindNullIfEmpty(statement, 10, article.contentText),
         statement.bind(11, article.hash),
+        statement.bind(12, article.wordCount),
+        statement.bind(13, article.publishedAt > 0),
+        statement.bind(14, kThinArticleWords),
     };
     for (const auto& failure : binds) {
         if (failure.has_value()) {
@@ -553,9 +630,9 @@ std::optional<StorageError> ArticleRepository::upsert(qint64 feedId, const Inges
         return failure;
     }
 
-    // 02 §5.4 step 3 — the pre-query decides insert vs existing, sqlite3_changes decides
-    // updated vs unchanged. RETURNING is not used: with DO UPDATE ... WHERE false it reports no
-    // row, so it cannot tell "unchanged" from "inserted" without a second statement.
+    // The pre-query decides insert vs existing, sqlite3_changes decides updated vs unchanged.
+    // RETURNING is not used: with DO UPDATE ... WHERE false it reports no row, so it cannot
+    // tell "unchanged" from "inserted" without a second statement.
     const int changes = changesOnConnection(db_);
     if (knownId == 0) {
         outcome->kind = UpsertOutcome::Kind::Inserted;
@@ -575,8 +652,8 @@ std::optional<StorageError> ArticleRepository::replaceEnclosures(
     const QVector<QString> urls = enclosureUrls(enclosures);
 
     {
-        // 02 §5.4 step 3 / D-009.1 — a url the feed dropped has to disappear, otherwise the set
-        // only ever grows across refreshes. With an empty new set that is every row.
+        // A url the feed dropped has to disappear, otherwise the set only ever grows across
+        // refreshes. With an empty new set that is every row.
         if (urls.isEmpty()) {
             Statement statement(db_, "DELETE FROM enclosure WHERE article_id = ?1",
                                 "article enclosure clear");
@@ -626,9 +703,12 @@ std::optional<StorageError> ArticleRepository::replaceEnclosures(
             continue;
         }
         Statement statement(db_,
-                            "INSERT OR IGNORE INTO enclosure "
-                            "(article_id, url, mime, byte_length, title) "
-                            "VALUES (?1, ?2, ?3, ?4, ?5)",
+                            "INSERT INTO enclosure (article_id, url, mime, byte_length, title) "
+                            "VALUES (?1, ?2, ?3, ?4, ?5) "
+                            "ON CONFLICT(article_id, url) DO UPDATE SET "
+                            "mime = COALESCE(excluded.mime, mime), "
+                            "byte_length = COALESCE(excluded.byte_length, byte_length), "
+                            "title = COALESCE(excluded.title, title)",
                             "article enclosure insert");
         if (auto failure = statement.failure()) {
             return failure;
@@ -673,10 +753,82 @@ std::optional<StorageError> ArticleRepository::enclosureCount(qint64 articleId, 
     return std::nullopt;
 }
 
+std::optional<StorageError> ArticleRepository::extractionCandidates(
+        const QVector<qint64>& ids, QVector<ExtractionCandidate>* out) {
+    QVector<qint64> ordered = ids;
+    std::sort(ordered.begin(), ordered.end());
+    for (qsizetype start = 0; start < ordered.size(); start += kInListChunk) {
+        const qsizetype count = std::min(kInListChunk, ordered.size() - start);
+        QStringList placeholders;
+        for (qsizetype index = 1; index <= count; ++index) {
+            placeholders << QStringLiteral("?%1").arg(index);
+        }
+        Statement statement(db_,
+                            QStringLiteral("SELECT id, feed_id, url, word_count, "
+                                           "substr(content_text, -80), extract_status "
+                                           "FROM article WHERE is_hidden = 0 AND id IN (%1) "
+                                           "ORDER BY id")
+                                    .arg(placeholders.join(QStringLiteral(", "))),
+                            "extraction candidates");
+        if (auto failure = statement.failure()) return failure;
+        for (qsizetype index = 0; index < count; ++index) {
+            if (auto failure = statement.bind(static_cast<int>(index + 1),
+                                              ordered.at(start + index))) {
+                return failure;
+            }
+        }
+        while (true) {
+            bool row = false;
+            if (auto failure = statement.step(&row)) return failure;
+            if (!row) break;
+            ExtractionCandidate candidate;
+            candidate.id = statement.integer64(0);
+            candidate.feedId = statement.integer64(1);
+            candidate.url = statement.text(2);
+            candidate.wordCount = statement.integer(3);
+            candidate.textTail = statement.text(4);
+            candidate.status = extractStatusFromInt(statement.integer(5));
+            out->append(candidate);
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<StorageError> ArticleRepository::saveExtraction(qint64 articleId,
+                                                              const ExtractionResult& result) {
+    if (result.status != ExtractStatus::Succeeded) {
+        Statement statement(db_,
+                            "UPDATE article SET extract_status = ?2, extracted_at = ?3 "
+                            "WHERE id = ?1 AND extract_status <> 1",
+                            "article extraction failure");
+        if (auto failure = statement.failure()) return failure;
+        if (auto failure = statement.bindAll(
+                    {articleId, static_cast<int>(result.status), result.extractedAt})) {
+            return failure;
+        }
+        bool row = false;
+        return statement.step(&row);
+    }
+    Statement statement(db_,
+                        "UPDATE article SET extract_status = 1, extracted_at = ?2, "
+                        "extracted_html = ?3, "
+                        "content_text = CASE WHEN word_count < ?6 THEN ?4 ELSE content_text END, "
+                        "word_count = CASE WHEN word_count < ?6 THEN ?5 ELSE word_count END "
+                        "WHERE id = ?1",
+                        "article extraction");
+    if (auto failure = statement.failure()) return failure;
+    if (auto failure = statement.bindAll({articleId, result.extractedAt, result.html, result.text,
+                                          result.wordCount, kThinArticleWords})) {
+        return failure;
+    }
+    bool row = false;
+    return statement.step(&row);
+}
+
 std::optional<StorageError> ArticleRepository::retentionFeedCounts(
         qint64 protectCutoff, QVector<RetentionFeedCounts>* out) {
-    // 02 §6.1 / D-014 — counted rows, not selected ones: the limit applies to everything a feed
-    // keeps, so a feed whose protected rows already exceed it is skipped by the caller.
+    // Counted rows, not selected ones: the limit applies to everything a feed keeps, so a feed
+    // whose protected rows already exceed it is skipped by the caller.
     Statement statement(db_,
                         "SELECT feed_id, COUNT(*), "
                         "       SUM(CASE WHEN is_starred = 1 "

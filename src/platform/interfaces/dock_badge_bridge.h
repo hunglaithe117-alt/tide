@@ -1,4 +1,4 @@
-// 06 §5 — Dock tile badge. Always invoked on the main thread.
+// Dock tile badge. Always invoked on the main thread.
 #pragma once
 
 namespace tide::platform {

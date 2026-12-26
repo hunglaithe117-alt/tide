@@ -1,0 +1,9 @@
+ipt>alert(1)ipt>
+
+one
+
+<
+
+two
+
+<script>alert(3)</script>

@@ -1,12 +1,9 @@
-// Startup probe behind the `--smoke` contract (01 §3.3, §4.2).
+// Startup probe behind the `--smoke` contract.
 //
-// Opens a throwaway database under `dataDir`, applies the v1 migration inside one immediate
-// transaction, and asserts the three startup invariants (FTS5 compiled in, foreign_keys,
-// trusted_schema). T1.3 replaces it with Database::open() + MigrationRunner; the contract it
-// serves — one JSON line, exit 0 — is permanent.
+// Opens the database under `dataDir` with Database::open() and applies every compiled-in migration.
+// The contract it serves — one JSON line, exit 0 — is permanent.
 #pragma once
 
-#include <QByteArray>
 #include <QString>
 
 namespace tide::storage {
@@ -17,6 +14,6 @@ struct SmokeProbeResult {
     QString error;          // Empty on success; a user-facing diagnostic otherwise.
 };
 
-SmokeProbeResult runSmokeProbe(const QString& dataDir, const QByteArray& initSql);
+SmokeProbeResult runSmokeProbe(const QString& dataDir);
 
 }  // namespace tide::storage

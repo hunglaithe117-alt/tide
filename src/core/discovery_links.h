@@ -1,9 +1,7 @@
-// Feed autodiscovery link extraction (03 §4).
+// Finds the feeds and icons a web page advertises in its <link> elements.
 //
-// FeedFinder (tide_services) needs to pull `<link rel="alternate">` candidates out of a
-// landing page, but HTML parsing lives in tide_core on lexbor (01 §2), and tide_core must not
-// depend on the services layer. The abstract interface is the seam: it is declared here where
-// both layers can name it, implemented by tide_core in T3.3, and mocked in tests.
+// HTML parsing lives in tide_core, which must not depend on the services layer. Declaring the
+// interface here lets both layers name it and lets tests mock it.
 #pragma once
 
 #include <QString>
@@ -16,10 +14,34 @@ class IDiscoveryLinkExtractor {
 public:
     virtual ~IDiscoveryLinkExtractor() = default;
 
-    // Returns candidate feed URLs found in `html`, in document order, resolved against
-    // `baseUrl` (03 §4 step 3). Callers still have to validate each candidate with
-    // FeedParser before offering it (03 §4 step 6), so no filtering by type happens here.
+    // Both return absolute http/https URLs in document order without duplicates, resolved against
+    // the page's <base href> when it has one and `baseUrl` otherwise.
+
+    // <link rel="alternate"> with a feed type: RSS, Atom, JSON Feed, or plain application/json
+    // when the URL itself looks like a feed. Callers still have to fetch and parse each one.
     virtual QVector<QUrl> feedLinks(const QString& html, const QUrl& baseUrl) const = 0;
+
+    // <link rel="icon">, "shortcut icon" and "apple-touch-icon".
+    virtual QVector<QUrl> iconLinks(const QString& html, const QUrl& baseUrl) const = 0;
 };
 
+namespace core {
+
+struct DiscoveryLinks {
+    QUrl baseUrl;  // What relative links on the page resolve against.
+    QVector<QUrl> feeds;
+    QVector<QUrl> icons;
+};
+
+// One parse for callers that need both lists.
+DiscoveryLinks extractDiscoveryLinks(const QString& html, const QUrl& baseUrl);
+
+// Stateless and thread-safe.
+class DiscoveryLinkExtractor final : public IDiscoveryLinkExtractor {
+public:
+    QVector<QUrl> feedLinks(const QString& html, const QUrl& baseUrl) const override;
+    QVector<QUrl> iconLinks(const QString& html, const QUrl& baseUrl) const override;
+};
+
+}  // namespace core
 }  // namespace tide

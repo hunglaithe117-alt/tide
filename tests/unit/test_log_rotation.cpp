@@ -1,9 +1,8 @@
-// 01 §6 — the rotating file sink at 5 MB × 3 backups (T1.7 verification e), and the state
-// shutdown() leaves behind so a later init() writes each record exactly once.
+// The rotating file sink (5 MB x 3 backups), and the state shutdown() leaves behind so a later
+// init() writes each record exactly once.
 //
-// Both cases drive the sinks init() actually installs: the file set and the number of records in
-// it are the shipped diagnostic record, which a mock sink cannot show. TIDE_LOG_DIR redirects the
-// file into a temporary directory, so nothing touches the user's log.
+// Both cases use the sinks init() actually installs, which a mock sink cannot show.
+// TIDE_LOG_DIR redirects the file into a temporary directory, so the user's log is untouched.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
@@ -26,14 +25,12 @@ namespace {
 
 constexpr qint64 kMaxFileBytes = 5 * 1024 * 1024;
 constexpr int kMaxBackups = 3;
-// One record is the 01 §6 pattern prefix (timestamp, level, thread id, logger name — well under
-// 80 bytes) plus this payload, so a file can exceed the limit by at most one record before the
-// sink rotates.
+// One record is the log pattern prefix (well under 80 bytes) plus this payload, so a file can
+// exceed the limit by at most one record before the sink rotates.
 constexpr qsizetype kPayloadBytes = 1024;
 constexpr qint64 kOneRecordBytes = kPayloadBytes + 256;
 
-// TIDE_LOG_DIR decides where Logger::defaultLogFile() points (01 §6). The previous value is put
-// back afterwards so this case cannot leak a path into another test.
+// Restores the previous TIDE_LOG_DIR so it cannot leak into another test.
 class LogDirectoryOverride {
 public:
     explicit LogDirectoryOverride(const QString& path) : previous_(qgetenv("TIDE_LOG_DIR")) {
@@ -90,16 +87,13 @@ TEST_CASE("test_log_rotation_keeps_the_current_file_and_three_backups", "[log_ro
     config.maxFileBytes = static_cast<std::size_t>(kMaxFileBytes);
     config.maxBackups = static_cast<std::size_t>(kMaxBackups);
     REQUIRE(initLogger(config));
-    // The override is the whole point of the environment variable: the sink went to the sandbox,
-    // not to ~/Library/Logs/Tide.
     const QString expectedPath = QDir(logDirectory).filePath(QStringLiteral("tide.log"));
     CHECK(tide::core::Logger::defaultLogFile() == expectedPath);
 
     const std::shared_ptr<spdlog::logger> logger = tide::core::Logger::get("app");
     REQUIRE(logger != nullptr);
 
-    // More than the configured bound (current file plus every backup), so all three rotations
-    // happen; the margin covers the records the pattern prefix adds on top of the payload.
+    // Enough to force all three rotations, with margin.
     const qint64 bytesToWrite = kMaxFileBytes * (kMaxBackups + 1) + kMaxFileBytes / 2;
     const int recordCount = static_cast<int>(bytesToWrite / kPayloadBytes);
     const std::string filler(static_cast<std::size_t>(kPayloadBytes), 'x');
@@ -112,8 +106,7 @@ TEST_CASE("test_log_rotation_keeps_the_current_file_and_three_backups", "[log_ro
 
     const QStringList files = logFiles(logDirectory);
     INFO(files.join(QLatin1Char(' ')).toStdString());
-    // 01 §6 — the current file plus at most kMaxBackups rotations: a fourth file would mean the
-    // sink never pruned the oldest one.
+    // A fourth rotated file would mean the sink never pruned the oldest one.
     REQUIRE(files.contains(QStringLiteral("tide.log")));
     CHECK(files.size() == kMaxBackups + 1);
     for (int index = 1; index <= kMaxBackups; ++index) {
@@ -124,14 +117,13 @@ TEST_CASE("test_log_rotation_keeps_the_current_file_and_three_backups", "[log_ro
     for (const QString& name : files) {
         const qint64 size = QFileInfo(QDir(logDirectory).filePath(name)).size();
         totalBytes += size;
-        // Rotation happens before a record would take a file past the limit, so one record is
-        // the most a single file can overshoot by.
+        // The sink rotates before a record would pass the limit, so one record is the most a file can
+        // overshoot by.
         CHECK(size <= kMaxFileBytes + kOneRecordBytes);
     }
     const qint64 bound = kMaxFileBytes * (kMaxBackups + 1);
     CHECK(totalBytes <= bound + kOneRecordBytes);
 
-    // The newest file is the one still being written, so it ends with the last record.
     const QString current = readText(QDir(logDirectory).filePath(QStringLiteral("tide.log")));
     INFO(current.right(200).toStdString());
     CHECK(current.contains(lastMarker));
@@ -143,8 +135,7 @@ TEST_CASE("test_logger_reinit_after_shutdown_writes_each_record_once", "[log_rot
     REQUIRE(dir.isValid());
     const QString firstPath = dir.filePath(QStringLiteral("first/tide.log"));
     const QString secondPath = dir.filePath(QStringLiteral("second/tide.log"));
-    // Whatever an earlier case left installed is dropped first: this case is about the state
-    // shutdown() leaves, not about what ran before it.
+    // Drop whatever an earlier case left installed.
     tide::core::Logger::shutdown();
 
     tide::core::LogConfig first;
@@ -153,9 +144,8 @@ TEST_CASE("test_logger_reinit_after_shutdown_writes_each_record_once", "[log_rot
     tide::core::Logger::get("app")->info("first session record");
     tide::core::Logger::shutdown();
 
-    // Nothing may reach the file that just closed: shutdown() returns spdlog's default logger to
-    // a null sink, so a late spdlog::info() (a storage-thread warning arriving after shutdown)
-    // is discarded instead of holding the rotating sink open across the next init().
+    // shutdown() points spdlog's default logger at a null sink, so a late spdlog::info() (such as a
+    // storage-thread warning) cannot keep the closed file's sink alive into the next init().
     spdlog::info("record between sessions");
 
     tide::core::LogConfig second;
@@ -173,17 +163,15 @@ TEST_CASE("test_logger_reinit_after_shutdown_writes_each_record_once", "[log_rot
 
     const QString secondContents = readText(secondPath);
     INFO(secondContents.toStdString());
-    // Exactly one line per call: a sink surviving the first session, or the new sinks being
-    // attached on top of the old ones, would write every record twice.
+    // A leftover or doubly attached sink would write every record twice.
     CHECK(secondContents.count(QStringLiteral("second session named record")) == 1);
     CHECK(secondContents.count(QStringLiteral("second session default record")) == 1);
     CHECK_FALSE(secondContents.contains(QStringLiteral("first session record")));
 }
 
 TEST_CASE("test_logger_shutdown_releases_the_registry_copy_of_app", "[log_rotation]") {
-    // spdlog's registry keeps the default logger it was handed under the name "app". Clearing
-    // Logger's own map leaves that copy — and the rotating sink owning the open file — alive, so
-    // shutdown() has to drop the registry entry too.
+    // spdlog's registry holds the default logger under the name "app". Clearing only Logger's own
+    // map would keep that copy, and its open file, alive.
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     const LogDirectoryOverride logDir(dir.filePath(QStringLiteral("logs")));

@@ -4,14 +4,13 @@
 
 #include <vector>
 
-// tide_storage is the only target allowed to include this (01 §2).
 #include <sqlite3.h>
 
 namespace tide::storage {
 namespace {
 
-// T1.3 correction 1 — the migration text is a compiled-in table. QFile on a ":" path reads the
-// qrc bundle inside the binary, so there is nothing on disk to lose in a .app (01 §4.2).
+// The migration text is a compiled-in table. QFile on a ":" path reads the qrc bundle inside
+// the binary, so there is nothing on disk to lose in a .app.
 QByteArray readResource(const char* path) {
     QFile file(QString::fromLatin1(path));
     if (!file.open(QIODevice::ReadOnly)) {
@@ -52,6 +51,12 @@ QSpan<const Migration> defaultMigrations() {
         initStorageResources();
         return std::vector<Migration>{
             Migration{1, "001_init", readResource(":/migrations/001_init.sql")},
+            Migration{2, "002_feeder_parity", readResource(":/migrations/002_feeder_parity.sql")},
+            Migration{3, "003_perf_indexes", readResource(":/migrations/003_perf_indexes.sql")},
+            Migration{4, "004_repair_perf_indexes",
+                      readResource(":/migrations/004_repair_perf_indexes.sql")},
+            Migration{5, "005_redirect_conflict",
+                      readResource(":/migrations/005_redirect_conflict.sql")},
         };
     }();
     return table;
@@ -104,8 +109,8 @@ std::optional<StorageError> MigrationRunner::run(Database& db) const {
         return failure;
     }
 
-    // 02 §3.2 — a database written by a newer build is refused, not migrated down: the older
-    // code would silently drop what the newer schema relies on.
+    // A database written by a newer build is refused, not migrated down: the older code would
+    // silently drop what the newer schema relies on.
     if (current > kMaxSupportedSchemaVersion) {
         return StorageError{StorageErrorCode::SchemaTooNew,
                             QStringLiteral("database schema_version is %1 but this build supports "
@@ -141,9 +146,9 @@ std::optional<StorageError> MigrationRunner::applyOne(Database& db,
         return failure;
     }
 
-    // T1.3 correction 3 — re-read the version inside the write lock. Two openers that both read
-    // 0 before the lock would otherwise both run 001; the second one now sees the first one's
-    // commit and does nothing.
+    // Re-read the version inside the write lock. Two openers that both read 0 before the lock
+    // would otherwise both run 001; the second one now sees the first one's commit and does
+    // nothing.
     int locked = 0;
     if (auto failure = db.schemaVersion(&locked)) {
         rollbackIfOpen(handle);
@@ -159,7 +164,7 @@ std::optional<StorageError> MigrationRunner::applyOne(Database& db,
         return failure;
     }
 
-    // 02 §3.2 step 3 — the runner owns the version row, so no migration file can forget it.
+    // The runner owns the version row, so no migration file can forget it.
     const QByteArray versionRow =
         QStringLiteral("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '%1');")
             .arg(migration.version)
@@ -177,6 +182,16 @@ std::optional<StorageError> MigrationRunner::applyOne(Database& db,
         return failure;
     }
     return std::nullopt;
+}
+
+std::optional<Database> openMigrated(const QString& path, StorageError* error) {
+    std::optional<Database> database = Database::open(path, error);
+    if (!database) return std::nullopt;
+    if (auto failure = MigrationRunner(defaultMigrations()).run(*database)) {
+        *error = *failure;
+        return std::nullopt;
+    }
+    return database;
 }
 
 }  // namespace tide::storage

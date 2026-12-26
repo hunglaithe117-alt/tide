@@ -1,7 +1,6 @@
-// MOC ownership for the Q_OBJECT bridge interfaces (01 §2). The meta-object code for
-// IPowerAndActivityBridge lives in tide_platform_iface, so a headless binary can spy on its
-// signals without linking the Objective-C++ implementation. T2.5 depends on this: the moment
-// tide_services connects to didWake, every consumer must already have the symbol.
+// The meta-object code for IPowerAndActivityBridge lives in tide_platform_iface, so a headless
+// binary can spy on its signals without linking the Objective-C++ implementation. Needed by any
+// consumer of tide_services that connects to didWake.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QSignalSpy>

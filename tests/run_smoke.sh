@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the shipped executable's --smoke contract in a throwaway data dir with a wiped Qt
-# environment (01 §4.2). The path argument is the built .app executable.
+# environment. The path argument is the built .app executable.
 #
-# The contract: exit 0, exactly one line on stdout, valid JSON, smoke "ok", schema_version "1",
+# The contract: exit 0, exactly one line on stdout, valid JSON, smoke "ok", schema_version "5",
 # db at $TIDE_DATA_DIR/tide.db, and a second sequential run printing the same JSON. stderr may
 # carry the log lines; only stdout is asserted on.
 set -euo pipefail
@@ -23,7 +23,7 @@ run_smoke_once() {
   set -e
 }
 
-# Asserts that the captured stdout is a single JSON line with the 01 §4.2 fields.
+# Asserts that the captured stdout is a single JSON line with the expected fields.
 validate_stdout() {
   local prefix="$1"
 
@@ -50,9 +50,9 @@ except json.JSONDecodeError as error:
 if document.get("smoke") != "ok":
     print(f"run_smoke: smoke is {document.get('smoke')!r}, want 'ok'", file=sys.stderr)
     sys.exit(1)
-if document.get("schema_version") != "1":
+if document.get("schema_version") != "5":
     print(
-        f"run_smoke: schema_version is {document.get('schema_version')!r}, want '1'",
+        f"run_smoke: schema_version is {document.get('schema_version')!r}, want '5'",
         file=sys.stderr,
     )
     sys.exit(1)

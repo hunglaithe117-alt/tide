@@ -1,20 +1,22 @@
 #include "storage/database.h"
 
 #include <QByteArray>
+#include <QFileInfo>
 
 #include <array>
 #include <utility>
 
-// tide_storage is the only target allowed to include this (01 §2).
 #include <sqlite3.h>
 
+#include "storage/migration_runner.h"
+#include "storage/search_rank.h"
 #include "storage/statement_cache.h"
 
 namespace tide::storage {
 namespace {
 
 // Every SQLite failure carries sqlite3_errmsg(); a diagnostic that only says "failed" cannot
-// be acted on (T1.3 code style).
+// be acted on.
 StorageError sqliteFailure(StorageErrorCode code, sqlite3* db, const QString& context) {
     return StorageError{code, QString::fromUtf8(sqlite3_errmsg(db)), context};
 }
@@ -147,7 +149,7 @@ Database& Database::operator=(Database&& other) noexcept {
 std::optional<Database> Database::open(const QString& path, StorageError* error) {
     initStorageResources();
 
-    // 02 §3.1 — NOMUTEX is safe because the handle is confined to the storage thread (ADR-004).
+    // NOMUTEX is safe because the handle is confined to the storage thread.
     sqlite3* handle = nullptr;
     const QByteArray utf8Path = path.toUtf8();
     const int rc = sqlite3_open_v2(utf8Path.constData(), &handle,
@@ -170,7 +172,7 @@ std::optional<Database> Database::open(const QString& path, StorageError* error)
         return std::nullopt;
     }
 
-    // 01 §3.3 — FTS5 carries the security weight; a build without it cannot run Tide's search.
+    // FTS5 carries the security weight; a build without it cannot run Tide's search.
     if (sqlite3_compileoption_used("ENABLE_FTS5") != 1) {
         *error = StorageError{StorageErrorCode::Fts5Missing,
                               QStringLiteral("this SQLite build has no FTS5 (ENABLE_FTS5 != 1); "
@@ -178,7 +180,76 @@ std::optional<Database> Database::open(const QString& path, StorageError* error)
                               QStringLiteral("sqlite_compileoption_used")};
         return std::nullopt;
     }
+    if (!registerSearchRank(handle)) {
+        *error = sqliteFailure(StorageErrorCode::Open, handle,
+                               QStringLiteral("register the search ranking"));
+        return std::nullopt;
+    }
 
+    return std::optional<Database>(std::move(database));
+}
+
+std::optional<Database> Database::openReadOnly(const QString& path, StorageError* error) {
+    const QString context = QStringLiteral("open '%1' read-only").arg(path);
+    // SQLite reports a missing file only as "unable to open database file".
+    if (!QFileInfo(path).isFile()) {
+        *error = StorageError{StorageErrorCode::Open, QStringLiteral("the file does not exist"),
+                              context};
+        return std::nullopt;
+    }
+
+    sqlite3* handle = nullptr;
+    const QByteArray utf8Path = path.toUtf8();
+    const int rc = sqlite3_open_v2(utf8Path.constData(), &handle,
+                                   SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr);
+    if (rc != SQLITE_OK) {
+        *error = handle != nullptr
+                     ? sqliteFailure(StorageErrorCode::Open, handle, context)
+                     : StorageError{StorageErrorCode::Open,
+                                    QStringLiteral("sqlite3_open_v2 failed with code %1").arg(rc),
+                                    context};
+        sqlite3_close(handle);
+        return std::nullopt;
+    }
+
+    Database database(handle, path);
+    // query_only also stops writes to attached and temporary databases.
+    for (const char* assignment : {"PRAGMA busy_timeout = 5000;", "PRAGMA query_only = ON;",
+                                   "PRAGMA temp_store = MEMORY;"}) {
+        if (auto failure = execScript(handle, assignment)) {
+            *error = *failure;
+            return std::nullopt;
+        }
+    }
+
+    int version = 0;
+    if (auto failure = database.schemaVersion(&version)) {
+        *error = *failure;
+        return std::nullopt;
+    }
+    if (version > kMaxSupportedSchemaVersion) {
+        *error = StorageError{StorageErrorCode::SchemaTooNew,
+                              QStringLiteral("schema version %1 is newer than this build supports "
+                                             "(%2); update Tide")
+                                  .arg(version)
+                                  .arg(kMaxSupportedSchemaVersion),
+                              context};
+        return std::nullopt;
+    }
+    if (version < kMaxSupportedSchemaVersion) {
+        *error = StorageError{StorageErrorCode::Migration,
+                              QStringLiteral("schema version %1 is older than this build expects "
+                                             "(%2); open Tide once to update it")
+                                  .arg(version)
+                                  .arg(kMaxSupportedSchemaVersion),
+                              context};
+        return std::nullopt;
+    }
+    if (!registerSearchRank(handle)) {
+        *error = sqliteFailure(StorageErrorCode::Open, handle,
+                               QStringLiteral("register the search ranking"));
+        return std::nullopt;
+    }
     return std::optional<Database>(std::move(database));
 }
 
@@ -199,9 +270,9 @@ int Database::statementCount() const noexcept {
 }
 
 std::optional<StorageError> Database::applyPragmas() {
-    // 02 §3.1.1 — auto_vacuum is latched by the first table, so a fresh file must set it before
-    // the migration creates anything. It is still read back on a reopen (T1.3 correction 6): a
-    // file that ended up at 0 makes incremental_vacuum (02 §6.3) a permanent no-op.
+    // auto_vacuum is latched by the first table, so a fresh file must set it before the
+    // migration creates anything. It is still read back on a reopen: a file that ended up at 0
+    // makes incremental_vacuum a permanent no-op.
     bool fresh = false;
     if (auto failure = isFreshDatabase(&fresh)) {
         return failure;
@@ -212,9 +283,9 @@ std::optional<StorageError> Database::applyPragmas() {
         }
     }
 
-    // 02 §3.1.2 — the connection pragma set, in the order the spec lists it. journal_mode is
-    // the odd one out: SQLite only switches to WAL outside a transaction, which open() is.
-    constexpr std::array<const char*, 7> kAssignments{
+    // The connection pragma set. journal_mode is the odd one out: SQLite only switches to WAL
+    // outside a transaction, which open() is.
+    constexpr std::array<const char*, 8> kAssignments{
         "PRAGMA journal_mode = WAL;",
         "PRAGMA synchronous = NORMAL;",
         "PRAGMA busy_timeout = 5000;",
@@ -222,6 +293,7 @@ std::optional<StorageError> Database::applyPragmas() {
         "PRAGMA trusted_schema = ON;",
         "PRAGMA temp_store = MEMORY;",
         "PRAGMA cache_size = -32000;",
+        "PRAGMA wal_autocheckpoint = 8192;",
     };
     for (const char* assignment : kAssignments) {
         if (auto failure = execScript(handle_, assignment)) {
@@ -233,8 +305,8 @@ std::optional<StorageError> Database::applyPragmas() {
     if (auto failure = readPragmas(&report)) {
         return failure;
     }
-    // 02 §3.1.3 — assert the readback rather than trusting that a set took effect. This is the
-    // check that catches auto_vacuum applied after DDL, or a WAL switch that was refused.
+    // Assert the readback rather than trusting that a set took effect. This is the check that
+    // catches auto_vacuum applied after DDL, or a WAL switch that was refused.
     const std::array<std::optional<StorageError>, 8> checks{
         expectText("PRAGMA journal_mode", report.journalMode, QStringLiteral("wal")),
         expectInt("PRAGMA synchronous", report.synchronous, 1),
@@ -243,8 +315,8 @@ std::optional<StorageError> Database::applyPragmas() {
         expectInt("PRAGMA trusted_schema", report.trustedSchema, 1),
         expectInt("PRAGMA temp_store", report.tempStore, 2),
         expectInt("PRAGMA cache_size", report.cacheSize, -32000),
-        // A file created before 02 §3.1.1 latched auto_vacuum reads back 0; the remedy belongs
-        // in the message because the only fix is to rebuild the database (D-015).
+        // A file that got its first table before auto_vacuum was set reads back 0; the remedy
+        // belongs in the message because the only fix is to rebuild the database.
         report.autoVacuum == 2
                 ? std::nullopt
                 : std::optional<StorageError>(StorageError{
@@ -339,8 +411,8 @@ std::optional<StorageError> Database::schemaVersion(int* version) const {
     if (auto failure = hasTable("meta", &present)) {
         return failure;
     }
-    // 02 §3.2 — a fresh database has no meta table at all, which is version 0 rather than an
-    // error, and meta without a version row is the same state (the row lands with 001).
+    // A fresh database has no meta table at all, which is version 0 rather than an error, and
+    // meta without a version row is the same state (the row lands with 001).
     if (!present) {
         return std::nullopt;
     }
@@ -396,8 +468,8 @@ std::optional<StorageError> Database::integrityCheck() {
         }
     }
 
-    // 02 §6.3 step 1 — the FTS5 index is separate storage, so the page-level check above does
-    // not cover it. Nothing to cross-check before article_fts exists.
+    // The FTS5 index is separate storage, so the page-level check above does not cover it.
+    // Nothing to cross-check before article_fts exists.
     bool present = false;
     if (auto failure = hasTable("article_fts", &present)) {
         return failure;
@@ -455,7 +527,7 @@ std::optional<StorageError> Database::walCheckpoint(WalCheckpoint mode) {
     const int frames = sqlite3_column_int(statement, 1);
     const int checkpointed = sqlite3_column_int(statement, 2);
     // A passive checkpoint is expected to stop early while another reader is active; a
-    // truncating one is the shutdown path (02 §4.1) and must actually drain the log.
+    // truncating one is the shutdown path and must actually drain the log.
     if (busy != 0 && mode == WalCheckpoint::Truncate) {
         return StorageError{StorageErrorCode::Checkpoint,
                             QStringLiteral("checkpoint blocked: %1 of %2 frames copied")
@@ -472,8 +544,8 @@ std::optional<StorageError> Database::finalizeStatements() {
                             QStringLiteral("finalize statements")};
     }
     statements_->finalizeAll();
-    // The cache is the only owner of a statement that outlives one function call (02 §4.2). The
-    // raw sqlite3_next_stmt() count is not an ownership test: FTS5 keeps its shadow-table
+    // The cache is the only owner of a statement that outlives one function call. The raw
+    // sqlite3_next_stmt() count is not an ownership test: FTS5 keeps its shadow-table
     // statements prepared for the life of the connection and SQLite releases them itself during
     // close, so it stays above zero once a content table exists.
     return std::nullopt;
@@ -484,8 +556,7 @@ std::optional<StorageError> Database::close() {
         return std::nullopt;  // Idempotent: the destructor, or an earlier close(), got here first.
     }
 
-    // 02 §4.2 — statements are finalized before the handle goes away (T1.3 correction 5: prove
-    // it, never inspect a closed handle).
+    // Statements are finalized before the handle goes away.
     if (auto failure = finalizeStatements()) {
         return failure;
     }

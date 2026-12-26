@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>@TIDE_BUNDLE_EXECUTABLE_NAME@</string>
+	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.tide.reader</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -14,6 +14,8 @@
 	<string>Tide</string>
 	<key>CFBundleDisplayName</key>
 	<string>Tide</string>
+	<key>CFBundleIconFile</key>
+	<string>Tide</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -21,7 +23,7 @@
 	<key>CFBundleVersion</key>
 	<string>@PROJECT_VERSION@</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSUserNotificationAlertStyle</key>

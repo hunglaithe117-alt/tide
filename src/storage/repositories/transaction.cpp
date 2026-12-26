@@ -2,7 +2,6 @@
 
 #include <utility>
 
-// tide_storage is the only target allowed to include this (01 §2).
 #include <sqlite3.h>
 
 namespace tide::storage {

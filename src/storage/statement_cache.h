@@ -1,9 +1,9 @@
-// Prepared-statement cache and its reset guard (02 §4.2).
+// Prepared-statement cache and its reset guard.
 //
-// Every sqlite3_stmt* the engine owns lives here, keyed by a StmtId, so there is exactly one
-// finalize path (StatementCache::finalizeAll) and no repository can forget one. ScopedStmtReset
-// is the RAII half: a statement that was stepped is reset and its bindings cleared on scope
-// exit, so an early return or a `continue` cannot leak a binding into the next execution.
+// Long-lived statements live here, keyed by a StmtId, and are finalized through one path
+// (StatementCache::finalizeAll). ScopedStmtReset is the RAII half: a statement that was
+// stepped is reset and its bindings cleared on scope exit, so an early return or a `continue`
+// cannot leak a binding into the next execution.
 #pragma once
 
 #include <array>
@@ -17,9 +17,7 @@ struct sqlite3_stmt;
 
 namespace tide::storage {
 
-// 02 §4.2 — keys of the statement table. Phase 1 caches the two integrity checks that
-// Database::integrityCheck() runs; repositories append their own entries here as they land,
-// and kStmtIdCount keeps the array in step with the enum.
+// Keys of the statement table; kStmtIdCount keeps the array in step with the enum.
 enum class StmtId : std::size_t {
     IntegrityCheck = 0,   // PRAGMA integrity_check
     FtsIntegrityCheck,    // INSERT INTO article_fts(article_fts) VALUES('integrity-check')
@@ -28,8 +26,8 @@ enum class StmtId : std::size_t {
 
 inline constexpr std::size_t kStmtIdCount = static_cast<std::size_t>(StmtId::Count);
 
-// 02 §4.2 — resets a statement and clears its bindings when the guard leaves scope. The
-// statement itself stays prepared and cached; only its execution state is cleared.
+// Resets a statement and clears its bindings when the guard leaves scope. The statement
+// itself stays prepared and cached; only its execution state is cleared.
 class ScopedStmtReset {
 public:
     explicit ScopedStmtReset(sqlite3_stmt* statement) noexcept;
@@ -68,8 +66,8 @@ public:
 
     std::optional<StorageError> finalize(StmtId id);
 
-    // Finalizes every cached statement. Called before sqlite3_close_v2() (02 §4.2), because a
-    // close with live statements turns the handle into an unusable zombie instead of failing.
+    // Finalizes every cached statement. Called before sqlite3_close_v2(), because a close with
+    // live statements turns the handle into an unusable zombie instead of failing.
     void finalizeAll() noexcept;
 
     std::size_t size() const noexcept;

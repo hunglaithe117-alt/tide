@@ -1,4 +1,4 @@
-# Link-graph purity gate (01 §2; phase-1 exit criterion).
+# Link-graph purity gate.
 #
 # The layered architecture is only real if a build fails when it is violated. Each Gui-free
 # target declares the modules it must never reach, and a forbidden edge stops the configure
@@ -54,7 +54,7 @@ function(tide_assert_link_purity target)
         string(FIND "${_current}" "${_forbidden}" _position)
         if(NOT _position EQUAL -1)
           message(FATAL_ERROR
-            "Link purity violated (01 §2): '${target}' has a generator expression "
+            "Link purity violated: '${target}' has a generator expression "
             "'${_current}' naming forbidden module '${_forbidden}'.")
         endif()
       endforeach()
@@ -83,9 +83,9 @@ function(tide_assert_link_purity target)
     foreach(_name IN ITEMS "${_current}" "${_resolved}")
       if(_name IN_LIST TLP_FORBIDDEN)
         message(FATAL_ERROR
-          "Link purity violated (01 §2): '${target}' reaches forbidden module '${_name}'.\n"
+          "Link purity violated: '${target}' reaches forbidden module '${_name}'.\n"
           "Keep tide_core/tide_storage/tide_net/tide_services free of Qt6::Gui, "
-          "Qt6::Widgets, Qt6::Network and SQLite3 unless the spec's row allows it.")
+          "Qt6::Widgets, Qt6::Network and SQLite3 unless their purity rule allows it.")
       endif()
     endforeach()
 
@@ -139,7 +139,7 @@ function(tide_assert_link_purity target)
             endif()
             if(_framework_name IN_LIST _TIDE_GUI_FRAMEWORKS)
               message(FATAL_ERROR
-                "Link purity violated (01 §2): '${_current}' links the '${_framework_name}' "
+                "Link purity violated: '${_current}' links the '${_framework_name}' "
                 "framework, which is forbidden in the graph of '${target}'.")
             endif()
             math(EXPR _edge_index "${_edge_index} + 1")

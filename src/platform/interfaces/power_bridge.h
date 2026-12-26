@@ -1,4 +1,4 @@
-// 06 §2 — sleep, screen lock and user idle time. Drives FetchScheduler pausing (03).
+// Sleep, screen lock and user idle time. Used to pause feed fetching.
 #pragma once
 
 #include <QObject>

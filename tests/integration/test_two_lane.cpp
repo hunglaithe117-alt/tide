@@ -1,9 +1,7 @@
-// 02 §4.1 — the two lanes, the starvation guard, per-command delta coalescing, postAfter and
-// the diagnostics ring buffer (T1.4).
+// The two priority lanes, starvation guard, signal coalescing, postAfter and diagnostics.
 //
-// Every command here goes through StorageEngine; the tests never see a sqlite3 type (T1.3
-// correction 2). Commands run on the storage thread, so anything they touch is held by
-// shared_ptr: an early REQUIRE return must not leave the thread reading a dead local.
+// Anything a command touches is held by shared_ptr, so an early REQUIRE return cannot leave the
+// storage thread reading a dead local.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -36,9 +34,8 @@ using tide::storage::StorageStats;
 
 namespace {
 
-// QSignalSpy only observes a queued emission while the receiver's thread runs an event loop,
-// and Catch2's main has none. Qt allows one application object per process, so whichever test
-// TU needs it first creates it and the rest find it.
+// Queued signals need an event loop on this thread, so create the one application object Qt
+// allows if it does not exist yet.
 QCoreApplication* testApplication() {
     if (QCoreApplication::instance() == nullptr) {
         static int argumentCount = 1;
@@ -74,8 +71,7 @@ bool pumpUntil(const std::function<bool()>& done, int timeoutMs = 10000) {
     return true;
 }
 
-// Delivers whatever is already posted to this thread for a fixed window: the observation window
-// for "something must not arrive" assertions.
+// Fixed observation window for "must not arrive" assertions.
 void pumpFor(std::chrono::milliseconds duration) {
     const auto deadline = std::chrono::steady_clock::now() + duration;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -119,7 +115,6 @@ private:
     bool open_ = false;
 };
 
-// Execution order and wall-clock offset of the commands under test.
 class Recorder {
 public:
     void record(int id) {
@@ -203,11 +198,10 @@ TEST_CASE("test_two_lane_interactive_preempts_queued_background", "[two_lane]") 
 
     const std::vector<int> order = recorder->ids();
     REQUIRE(order.size() == 21);
-    // 02 §4.1 — the single Interactive command overtakes all twenty Background ones.
     CHECK(order.front() == -1);
     CHECK(std::count(order.begin() + 1, order.end(), -1) == 0);
 
-    // 21 queued commands plus the gate that parked the thread.
+    // 21 queued commands plus the gate.
     CHECK(engine.stats().commandCount == 22);
     engine.close();
 }
@@ -248,7 +242,7 @@ TEST_CASE("test_two_lane_starvation_guard_lets_one_background_through", "[two_la
     }
     gateFuture.waitForFinished();
 
-    // 02 §4.1 — eight Interactive commands, one Background command, then the ninth Interactive.
+    // Eight Interactive, one Background, then the ninth Interactive.
     CHECK(recorder->ids() == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 100, 8});
     engine.close();
 }
@@ -264,9 +258,8 @@ TEST_CASE("test_two_lane_starvation_guard_ignores_an_empty_background_lane", "[t
     auto gate = std::make_shared<Gate>();
     auto recorder = std::make_shared<Recorder>();
 
-    // Twenty Interactive commands with nothing in the Background lane. The gate is the
-    // twentieth: it parks the thread after the other nineteen have run, so both commands under
-    // test are queued behind a known barrier.
+    // The gate is the twentieth Interactive command, so both commands under test are queued behind
+    // it with nothing else in the Background lane.
     QVector<QFuture<int>> queued;
     for (int id = 0; id < 19; ++id) {
         queued.append(engine.submit(StoragePriority::Interactive, [recorder, id](StorageContext&) {
@@ -297,8 +290,8 @@ TEST_CASE("test_two_lane_starvation_guard_ignores_an_empty_background_lane", "[t
 
     const std::vector<int> order = recorder->ids();
     REQUIRE(order.size() == 21);
-    // An empty Background lane cannot starve, so the guard counter must be 0 here: the one
-    // Interactive command queued beside a Background one still runs first (02 §4.1).
+    // An empty Background lane must not count toward starvation, so the Interactive command still
+    // runs first.
     CHECK(order.at(19) == 1000);
     CHECK(order.at(20) == 2000);
 
@@ -322,16 +315,15 @@ TEST_CASE("test_two_lane_future_completes_after_the_deltas_are_emitted", "[two_l
     auto gate = std::make_shared<Gate>();
     auto future = engine.submit(StoragePriority::Interactive, [gate](StorageContext& context) {
         context.deltas.inserted({7});
-        // Park the command so the continuation is attached while the future is still pending;
-        // attaching after completion would let Qt choose a different launch policy.
+        // Attach the continuation while the future is pending; attaching after completion changes Qt's
+        // launch policy.
         gate->enter();
         gate->wait();
         return 0;
     });
     REQUIRE(waitFor([&gate] { return gate->entered(); }));
     REQUIRE_FALSE(future.isFinished());
-    // QFuture::then with Launch::Sync runs inline on the storage thread at the moment finish()
-    // reports, before the loop can emit anything else — the exact ordering a waiter observes.
+    // Launch::Sync runs inline on the storage thread at the moment of finish().
     std::atomic<int> insertedAtFinish{-1};
     future.then(QtFuture::Launch::Sync, [&insertedSpy, &insertedAtFinish](int) {
         insertedAtFinish.store(static_cast<int>(insertedSpy.count()));
@@ -339,12 +331,11 @@ TEST_CASE("test_two_lane_future_completes_after_the_deltas_are_emitted", "[two_l
     gate->open();
 
     future.waitForFinished();
-    // The continuation runs inline inside finish(), which reports completion to the waiter just
-    // before it runs; wait for it so the observation itself is not a race.
+    // finish() wakes the waiter just before the continuation runs, so wait to avoid a race.
     REQUIRE(waitFor([&insertedAtFinish] { return insertedAtFinish.load() != -1; }, 2000));
 
-    // 02 §4.1 — the promise is the last thing the loop completes, so the continuation observes
-    // the emitted articlesInserted (QSignalSpy is a direct connection).
+    // The promise is completed last, so the continuation sees the emitted signal (QSignalSpy
+    // connects directly).
     CHECK(insertedAtFinish.load() >= 1);
     CHECK(insertedSpy.count() >= 1);
 
@@ -360,12 +351,9 @@ TEST_CASE("test_two_lane_then_continuation_with_a_destroyed_receiver_never_runs"
     INFO(startDetail(started));
     REQUIRE(started == std::nullopt);
 
-    // Phase 4's UI attaches its run-after-this-command callbacks with QFuture::then(receiver,
-    // ...), and relies on QFuture's documented contract: a continuation whose context object is
-    // destroyed before the future finishes is never invoked. Both attachments below happen from
-    // the receiver's thread (this one) while the storage thread is parked inside the command,
-    // which is also the shape T1.4 reviewed — attaching from another thread races Qt's own
-    // continuation bookkeeping, and TSan flagged exactly that in T1.4.
+    // The UI relies on a QFuture::then(receiver, ...) continuation not running once the receiver is
+    // destroyed. Attach from the receiver's thread while the command is parked: attaching from
+    // another thread races inside Qt (flagged by TSan).
     auto gate = std::make_shared<Gate>();
     QFuture<int> future = engine.submit(StoragePriority::Interactive, [gate](StorageContext&) {
         gate->enter();
@@ -382,13 +370,11 @@ TEST_CASE("test_two_lane_then_continuation_with_a_destroyed_receiver_never_runs"
 
     gate->open();
     REQUIRE(waitFor([&future] { return future.isFinished(); }));
-    // Whatever the destroyed receiver's continuation could still have posted to this thread is
-    // delivered inside this window; running here would also reach a dead lambda's captures.
+    // Give any stray continuation a chance to be delivered.
     pumpFor(std::chrono::milliseconds{200});
     CHECK(deadCalls.load() == 0);
 
-    // Control: the same attachment with a receiver that outlives the command does run, so the
-    // assertion above is about the destroyed context and not about `then` being ignored.
+    // Control: with a live receiver the continuation does run.
     std::atomic<int> liveCalls{0};
     auto liveGate = std::make_shared<Gate>();
     QFuture<int> liveFuture =
@@ -438,8 +424,7 @@ TEST_CASE("test_two_lane_command_deltas_are_one_signal_per_batch", "[two_lane]")
     });
     batch.waitForFinished();
 
-    // One signal of each kind for the whole batch, delivered on this thread by the queued
-    // connection (05 §3.1 relies on the coalescing).
+    // One signal of each kind per batch; the UI relies on this coalescing.
     REQUIRE(pumpUntil([&] {
         return insertedSpy.count() + changedSpy.count() + removedSpy.count() + feedsSpy.count() >= 4;
     }));
@@ -452,8 +437,7 @@ TEST_CASE("test_two_lane_command_deltas_are_one_signal_per_batch", "[two_lane]")
     CHECK(idsOf(changedSpy.takeFirst()) == std::vector<qint64>{40, 41});
     CHECK(idsOf(removedSpy.takeFirst()) == std::vector<qint64>{90});
 
-    // A second command is a second batch: nesting the deltas of two commands would merge the
-    // model patches of unrelated transactions.
+    // A second command is a second batch; unrelated transactions must not be merged.
     auto second = engine.submit(StoragePriority::Interactive, [](StorageContext& context) {
         context.deltas.inserted({21});
         return 0;
@@ -479,7 +463,7 @@ TEST_CASE("test_two_lane_post_after_runs_in_delay_order", "[two_lane]") {
         engine.postAfter(StoragePriority::Interactive, std::chrono::milliseconds(delayMs),
                          [recorder, id](StorageContext&) { recorder->record(id); });
     };
-    // Posted out of order: the loop must order them by due time, not by arrival.
+    // Posted out of order; they must run by due time.
     post(25, 400);
     post(5, 100);
     post(15, 250);
@@ -489,7 +473,7 @@ TEST_CASE("test_two_lane_post_after_runs_in_delay_order", "[two_lane]") {
     CHECK(recorder->ids() == std::vector<int>{5, 15, 25});
     const std::vector<qint64> elapsedMs = recorder->elapsedMs();
     REQUIRE(elapsedMs.size() == 3);
-    // Not merely ordered: none of them ran early. The 30 ms slack absorbs timer granularity.
+    // None ran early; 30 ms of slack absorbs timer granularity.
     CHECK(elapsedMs[0] >= 100 - 30);
     CHECK(elapsedMs[1] >= 250 - 30);
     CHECK(elapsedMs[2] >= 400 - 30);

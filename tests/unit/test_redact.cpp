@@ -1,5 +1,4 @@
-// redactUrlForLog rules from 01 §6 and the T1.2 evidence block. The secrets used here are
-// distinctive substrings so a leak is a failing assertion, not a review judgement.
+// The secrets are distinctive substrings, so a leak is a failing assertion.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QString>

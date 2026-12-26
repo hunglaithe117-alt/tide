@@ -3,24 +3,13 @@
   // TIDE_QT_PREFIX and the Conan toolchain. A bare configure can pick another Qt tree.
   "cmake.useCMakePresets": "always",
   "cmake.configureOnOpen": true,
-  "cmake.exportCompileCommandsFile": true,
-  "cmake.configureArgs": [],
-  "cmake.buildArgs": [],
-  "cmake.ctestArgs": ["--output-on-failure"],
-
-  // Editor intelligence comes from clangd reading the Debug build's compile_commands.json.
-  "C_Cpp.intelliSenseEngine": "disabled",
-  "C_Cpp.default.cppStandard": "c++17",
-  "C_Cpp.default.cStandard": "c17",
-  "C_Cpp.default.intelliSenseMode": "macos-clang-arm64",
-  "C_Cpp.default.compileCommands": "${workspaceFolder}/build/Debug/compile_commands.json",
 
   "clangd.arguments": [
     "--compile-commands-dir=${workspaceFolder}/build/Debug",
     "--background-index",
     "--clang-tidy",
     "--header-insertion=never",
-    "--query-driver=/usr/bin/clang++,/opt/homebrew/opt/llvm/bin/clang++"
+    "--query-driver=/usr/bin/c++"
   ],
 
   "files.associations": {
@@ -32,27 +21,26 @@
     "*.cmake": "cmake"
   },
   "files.exclude": {
-    "**/.slim": true,
     "**/build": true
   },
   "search.exclude": {
-    "**/.slim": true,
     "**/build": true
   },
   "files.watcherExclude": {
-    "**/build/**": true,
-    "**/.slim/**": true
+    "**/build/**": true
   },
 
   "editor.formatOnSave": true,
   "editor.rulers": [100],
-  "C_Cpp.clang_format_style": "file",
-  "[cpp]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
+  "[cpp]": {
+    "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
+  },
   "[c]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
-  "[objective-cpp]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
+  "[objective-cpp]": {
+    "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd"
+  },
 
   "cSpell.words": [
-    "asmflags",
     "asan",
     "AUTOMOC",
     "AUTORCC",
@@ -61,31 +49,21 @@
     "cmake",
     "conanfile",
     "conanrun",
-    "cpack",
     "ctest",
     "dylib",
-    "dSYM",
     "fuzz",
-    "getenv",
-    "iframework",
     "lexbor",
     "libxml",
     "macdeployqt",
-    "mocs",
-    "nocapture",
     "opml",
-    "pkgconfig",
-    "putenv",
     "qgetenv",
     "qmake",
     "qputenv",
     "qrc",
-    "QSsl",
     "sqlite",
     "spdlog",
     "tide",
-    "tsan",
-    "xcconfig"
+    "tsan"
   ],
   "cSpell.ignorePaths": [
     "build/**",

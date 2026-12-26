@@ -1,5 +1,5 @@
-// A consumer of tide_core that uses every library the core layer depends on (01 §2). If
-// libxml2, lexbor, spdlog or QtCore were missing from the build, this file would not link.
+// Uses every library the core layer depends on, so a library missing from the build shows up
+// as a link error here.
 #include <QString>
 
 #include <lexbor/html/html.h>

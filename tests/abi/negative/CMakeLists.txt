@@ -1,4 +1,4 @@
-# Negative compile targets for the purity gate (T1.1).
+# Negative compile targets for the purity gate.
 #
 # Added with EXCLUDE_FROM_ALL: a normal build never touches them. Each target gets only the
 # link interface under test, so a Gui header in this layer has no include path to resolve.

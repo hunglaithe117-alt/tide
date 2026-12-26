@@ -4,7 +4,9 @@
 
 #include <array>
 
+#include "storage/repositories/fetch_log_repository.h"
 #include "storage/repositories/statement.h"
+#include "storage/repositories/transaction.h"
 
 namespace tide::storage {
 namespace {
@@ -12,8 +14,8 @@ namespace {
 using tide::Feed;
 using tide::SourceKind;
 
-// 02 §1 — the on-disk spelling of feed.source_kind, checked by the schema's CHECK constraint.
-// Closed on purpose: the value is written as text, so an out-of-range enum must not reach SQL.
+// The on-disk spelling of feed.source_kind, checked by the schema's CHECK constraint. Closed
+// on purpose: the value is written as text, so an out-of-range enum must not reach SQL.
 const char* sourceKindText(SourceKind kind) {
     switch (kind) {
         case SourceKind::Rss:
@@ -111,6 +113,32 @@ void readFeed(const Statement& statement, Feed* out) {
     out->updatedAt = statement.integer64(28);
 }
 
+std::optional<StorageError> runOnce(Statement& statement, const QVector<QVariant>& values) {
+    if (auto failure = statement.failure()) return failure;
+    if (auto failure = statement.bindAll(values)) return failure;
+    bool row = false;
+    return statement.step(&row);
+}
+
+std::optional<StorageError> forgetRedirectConflict(Database& db, qint64 feedId) {
+    Statement statement(db, "DELETE FROM feed_redirect_conflict WHERE feed_id = ?1",
+                        "feed redirect conflict clear");
+    return runOnce(statement, {feedId});
+}
+
+std::optional<StorageError> collectIds(Database& db, const char* sql,
+                                       const QVector<QVariant>& values, QVector<qint64>* out) {
+    Statement statement(db, sql, "feed merge select");
+    if (auto failure = statement.failure()) return failure;
+    if (auto failure = statement.bindAll(values)) return failure;
+    while (true) {
+        bool row = false;
+        if (auto failure = statement.step(&row)) return failure;
+        if (!row) return std::nullopt;
+        out->append(statement.integer64(0));
+    }
+}
+
 }  // namespace
 
 FeedRepository::FeedRepository(Database& db) : db_(db) {}
@@ -180,6 +208,12 @@ std::optional<StorageError> FeedRepository::insert(const Feed& feed, qint64* id)
 }
 
 std::optional<StorageError> FeedRepository::update(const Feed& feed) {
+    // A new address is a new question: the old collision says nothing about it.
+    Statement moved(db_,
+                    "DELETE FROM feed_redirect_conflict WHERE feed_id = ?1 AND EXISTS "
+                    "(SELECT 1 FROM feed WHERE id = ?1 AND url_key <> ?2)",
+                    "feed redirect conflict moved");
+    if (auto failure = runOnce(moved, {feed.id, feed.urlKey})) return failure;
     Statement statement(
             db_,
             "UPDATE feed SET url = ?1, url_key = ?2, site_url = ?3, title = ?4, "
@@ -290,8 +324,8 @@ std::optional<StorageError> FeedRepository::byUrlKey(const QString& urlKey, Feed
 }
 
 std::optional<StorageError> FeedRepository::list(QVector<Feed>* out) {
-    // Sidebar order (05 §2): folder tree first, then the user's position, then display title.
-    // The folder join is a left join because a feed without a folder has to stay listed.
+    // Sidebar order: folder tree first, then the user's position, then display title. The folder
+    // join is a left join because a feed without a folder has to stay listed.
     Statement statement(
             db_,
             QByteArray("SELECT ") + kFeedColumns
@@ -317,8 +351,8 @@ std::optional<StorageError> FeedRepository::list(QVector<Feed>* out) {
 }
 
 std::optional<StorageError> FeedRepository::retentionLimits(QVector<FeedRetentionLimit>* out) {
-    // 02 §6.1 — the override column only; the default lives in the setting table and the caller
-    // resolves it, so retention never reads two sources of truth for one limit.
+    // The override column only; the default lives in the setting table and the caller resolves
+    // it, so retention never reads two sources of truth for one limit.
     Statement statement(db_, "SELECT id, retention_override FROM feed ORDER BY id",
                         "feed retention limits");
     if (auto failure = statement.failure()) {
@@ -343,20 +377,22 @@ std::optional<StorageError> FeedRepository::retentionLimits(QVector<FeedRetentio
 
 std::optional<StorageError> FeedRepository::recordFetch(qint64 feedId,
                                                         const FeedMetadata& metadata) {
-    // 02 §5.4 step 4. The UPDATE set is a closed list: custom_title, folder_id, disabled,
-    // notify_new, retention_override and position are user state, not fetch state.
+    // The UPDATE set is a closed list: custom_title, folder_id, disabled, notify_new,
+    // retention_override and position are user state, not fetch state.
     Statement statement(
             db_,
             "UPDATE feed SET etag = ?1, last_modified = ?2, last_fetch_at = ?3, "
             "last_success_at = ?4, next_fetch_at = ?5, error_count = 0, last_error = NULL, "
             "title = COALESCE(NULLIF(?6, ''), title), "
-            "site_url = COALESCE(NULLIF(?7, ''), site_url), updated_at = ?3 "
+            "site_url = COALESCE(NULLIF(?7, ''), site_url), "
+            "description = COALESCE(NULLIF(?9, ''), description), "
+            "icon_url = COALESCE(NULLIF(?10, ''), icon_url), ttl_minutes = ?11, updated_at = ?3 "
             "WHERE id = ?8",
             "feed record fetch");
     if (auto failure = statement.failure()) {
         return failure;
     }
-    const std::array<std::optional<StorageError>, 8> binds{
+    const std::array<std::optional<StorageError>, 11> binds{
         bindOptionalText(statement, 1, metadata.etag),
         bindOptionalText(statement, 2, metadata.lastModified),
         statement.bind(3, metadata.fetchedAt),
@@ -365,6 +401,9 @@ std::optional<StorageError> FeedRepository::recordFetch(qint64 feedId,
         statement.bind(6, metadata.title),
         statement.bind(7, metadata.siteUrl),
         statement.bind(8, feedId),
+        statement.bind(9, metadata.description),
+        statement.bind(10, metadata.iconUrl),
+        bindOptionalInt(statement, 11, metadata.ttlMinutes),
     };
     for (const auto& failure : binds) {
         if (failure.has_value()) {
@@ -372,7 +411,233 @@ std::optional<StorageError> FeedRepository::recordFetch(qint64 feedId,
         }
     }
     bool row = false;
-    return statement.step(&row);
+    if (auto failure = statement.step(&row)) return failure;
+    // A redirect that still collides is recorded again right after this.
+    return forgetRedirectConflict(db_, feedId);
+}
+
+namespace {
+
+// Retry-After and the longest interval are both capped at a day; the slack covers jitter.
+constexpr qint64 kFurthestDueSeconds = 26 * 3600;
+constexpr int kClientErrorStrikes = 3;
+
+}  // namespace
+
+std::optional<StorageError> FeedRepository::due(qint64 now, int limit, QVector<Feed>* out) {
+    Statement statement(db_,
+                        QByteArray("SELECT ") + kFeedColumns
+                                + " FROM feed WHERE disabled = 0 "
+                                  "AND (next_fetch_at <= ?1 OR next_fetch_at > ?2) "
+                                  "ORDER BY next_fetch_at ASC LIMIT ?3",
+                        "feed due");
+    if (auto failure = statement.failure()) return failure;
+    if (auto failure = statement.bindAll({now, now + kFurthestDueSeconds, limit})) return failure;
+    while (true) {
+        bool row = false;
+        if (auto failure = statement.step(&row)) return failure;
+        if (!row) return std::nullopt;
+        Feed feed;
+        readFeed(statement, &feed);
+        out->append(feed);
+    }
+}
+
+std::optional<StorageError> FeedRepository::markAllDue(qint64 now) {
+    Statement statement(db_, "UPDATE feed SET next_fetch_at = ?1 WHERE disabled = 0",
+                        "feed mark all due");
+    return runOnce(statement, {now});
+}
+
+std::optional<StorageError> FeedRepository::recordNotModified(qint64 feedId, qint64 startedAt,
+                                                              qint64 finishedAt,
+                                                              qint64 nextFetchAt) {
+    Transaction transaction(db_, "feed not modified");
+    if (auto failure = transaction.failure()) return failure;
+    Statement statement(db_,
+                        "UPDATE feed SET last_fetch_at = ?1, last_success_at = ?1, "
+                        "next_fetch_at = ?2, error_count = 0, last_error = NULL WHERE id = ?3",
+                        "feed not modified");
+    if (auto failure = runOnce(statement, {finishedAt, nextFetchAt, feedId})) return failure;
+    if (changesOnConnection(db_) == 0) return std::nullopt;  // Unsubscribed meanwhile.
+
+    FetchLogEntry entry;
+    entry.feedId = feedId;
+    entry.startedAt = startedAt;
+    entry.finishedAt = finishedAt;
+    entry.httpStatus = 304;
+    entry.byteCount = 0;
+    qint64 logId = 0;
+    FetchLogRepository log(db_);
+    if (auto failure = log.insert(entry, &logId)) return failure;
+    return transaction.commit();
+}
+
+std::optional<StorageError> FeedRepository::recordFailure(qint64 feedId, const FeedFailure& failed,
+                                                          bool* disabled) {
+    *disabled = false;
+    Transaction transaction(db_, "feed failure");
+    if (auto failure = transaction.failure()) return failure;
+    Statement statement(db_,
+                        "UPDATE feed SET last_fetch_at = ?1, next_fetch_at = ?2, "
+                        "error_count = error_count + ?3, last_error = ?4, updated_at = ?1 "
+                        "WHERE id = ?5",
+                        "feed failure");
+    if (auto failure = runOnce(statement, {failed.finishedAt, failed.nextFetchAt,
+                                           failed.countsAsStrike ? 1 : 0, failed.error, feedId})) {
+        return failure;
+    }
+    if (changesOnConnection(db_) == 0) return std::nullopt;  // Unsubscribed meanwhile.
+
+    FetchLogEntry entry;
+    entry.feedId = feedId;
+    entry.startedAt = failed.startedAt;
+    entry.finishedAt = failed.finishedAt;
+    entry.httpStatus = failed.httpStatus;
+    entry.byteCount = failed.byteCount;
+    entry.error = failed.error;
+    qint64 logId = 0;
+    FetchLogRepository log(db_);
+    if (auto failure = log.insert(entry, &logId)) return failure;
+
+    bool turnOff = failed.disableNow;
+    if (!turnOff && failed.isClientError) {
+        // error_count also counts outages. Two timeouts followed by one 404 must not look like
+        // three refusals, so the last attempts themselves are checked.
+        Feed feed;
+        bool found = false;
+        if (auto failure = get(feedId, &feed, &found)) return failure;
+        QVector<FetchLogRow> recent;
+        if (auto failure = log.recent(feedId, kClientErrorStrikes, &recent)) return failure;
+        turnOff = found && feed.errorCount >= kClientErrorStrikes
+                  && recent.size() == kClientErrorStrikes;
+        for (const FetchLogRow& row : recent) {
+            turnOff = turnOff && row.httpStatus >= 400 && row.httpStatus < 500;
+        }
+    }
+    if (turnOff) {
+        Statement disable(db_, "UPDATE feed SET disabled = 1 WHERE id = ?1", "feed disable");
+        if (auto failure = runOnce(disable, {feedId})) return failure;
+    }
+    if (auto failure = transaction.commit()) return failure;
+    *disabled = turnOff;
+    return std::nullopt;
+}
+
+std::optional<StorageError> FeedRepository::applyPermanentRedirect(qint64 feedId,
+                                                                   const QString& url,
+                                                                   const QString& urlKey,
+                                                                   qint64 now,
+                                                                   qint64* conflictId) {
+    *conflictId = 0;
+    Feed owner;
+    bool found = false;
+    if (auto failure = byUrlKey(urlKey, &owner, &found)) return failure;
+    if (found && owner.id != feedId) {
+        *conflictId = owner.id;
+        Statement record(db_,
+                         "INSERT OR REPLACE INTO feed_redirect_conflict "
+                         "(feed_id, existing_feed_id, detected_at) "
+                         "SELECT id, ?2, ?3 FROM feed WHERE id = ?1",
+                         "feed redirect conflict record");
+        return runOnce(record, {feedId, owner.id, now});
+    }
+    Statement statement(db_, "UPDATE feed SET url = ?1, url_key = ?2, updated_at = ?3 WHERE id = ?4",
+                        "feed permanent redirect");
+    if (auto failure = runOnce(statement, {url, urlKey, now, feedId})) return failure;
+    return forgetRedirectConflict(db_, feedId);
+}
+
+std::optional<StorageError> FeedRepository::redirectConflict(qint64 feedId,
+                                                             qint64* existingFeedId) {
+    *existingFeedId = 0;
+    QVector<qint64> ids;
+    if (auto failure = collectIds(
+            db_, "SELECT existing_feed_id FROM feed_redirect_conflict WHERE feed_id = ?1",
+            {feedId}, &ids)) {
+        return failure;
+    }
+    if (!ids.isEmpty()) *existingFeedId = ids.constFirst();
+    return std::nullopt;
+}
+
+std::optional<StorageError> FeedRepository::mergeInto(qint64 fromId, qint64 intoId,
+                                                      QVector<qint64>* changed,
+                                                      QVector<qint64>* removed) {
+    tide::Feed from;
+    tide::Feed into;
+    bool haveFrom = false;
+    bool haveInto = false;
+    if (auto failure = get(fromId, &from, &haveFrom)) return failure;
+    if (auto failure = get(intoId, &into, &haveInto)) return failure;
+    if (fromId == intoId || !haveFrom || !haveInto) {
+        return StorageError{StorageErrorCode::Statement,
+                            QStringLiteral("one of the two feeds no longer exists"),
+                            QStringLiteral("feed merge")};
+    }
+
+    if (auto failure = collectIds(db_,
+                                  "SELECT id FROM article WHERE feed_id = ?1 AND guid IN "
+                                  "(SELECT guid FROM article WHERE feed_id = ?2)",
+                                  {fromId, intoId}, removed)) {
+        return failure;
+    }
+    // Both the posts that move and the copies that take over state look different afterwards.
+    if (auto failure = collectIds(db_,
+                                  "SELECT id FROM article WHERE feed_id = ?1 AND guid NOT IN "
+                                  "(SELECT guid FROM article WHERE feed_id = ?2) "
+                                  "UNION ALL "
+                                  "SELECT id FROM article WHERE feed_id = ?2 AND guid IN "
+                                  "(SELECT guid FROM article WHERE feed_id = ?1)",
+                                  {fromId, intoId}, changed)) {
+        return failure;
+    }
+
+    static constexpr const char* kSteps[] = {
+        "UPDATE article SET is_starred = 1 WHERE feed_id = ?2 AND is_starred = 0 AND guid IN "
+        "(SELECT guid FROM article WHERE feed_id = ?1 AND is_starred = 1)",
+        "UPDATE article SET is_read = 1, read_at = (SELECT o.read_at FROM article o "
+        "WHERE o.feed_id = ?1 AND o.guid = article.guid) WHERE feed_id = ?2 AND is_read = 0 "
+        "AND guid IN (SELECT guid FROM article WHERE feed_id = ?1 AND is_read = 1)",
+        "UPDATE article SET note = (SELECT o.note FROM article o WHERE o.feed_id = ?1 "
+        "AND o.guid = article.guid) WHERE feed_id = ?2 AND coalesce(note, '') = '' AND guid IN "
+        "(SELECT guid FROM article WHERE feed_id = ?1 AND coalesce(note, '') <> '')",
+        "INSERT OR IGNORE INTO article_tag (article_id, tag_id) SELECT b.id, t.tag_id "
+        "FROM article a JOIN article_tag t ON t.article_id = a.id "
+        "JOIN article b ON b.feed_id = ?2 AND b.guid = a.guid WHERE a.feed_id = ?1",
+        "UPDATE article SET feed_id = ?2 WHERE feed_id = ?1 AND guid NOT IN "
+        "(SELECT guid FROM article WHERE feed_id = ?2)",
+        "INSERT OR IGNORE INTO feed_tag (feed_id, tag_id) "
+        "SELECT ?2, tag_id FROM feed_tag WHERE feed_id = ?1",
+        "UPDATE rule SET scope_feed_id = ?2 WHERE scope_feed_id = ?1",
+    };
+    for (const char* sql : kSteps) {
+        Statement statement(db_, sql, "feed merge");
+        if (auto failure = runOnce(statement, {fromId, intoId})) return failure;
+    }
+    return remove(fromId);
+}
+
+std::optional<StorageError> FeedRepository::resetForManualRefresh(qint64 feedId, qint64 now) {
+    Statement statement(db_,
+                        "UPDATE feed SET disabled = 0, error_count = 0, last_error = NULL, "
+                        "etag = NULL, last_modified = NULL, next_fetch_at = ?1 WHERE id = ?2",
+                        "feed manual refresh");
+    return runOnce(statement, {now, feedId});
+}
+
+std::optional<StorageError> FeedRepository::recordIcon(qint64 feedId, const QByteArray& icon,
+                                                       const QString& etag, qint64 checkedAt) {
+    if (icon.isEmpty()) {
+        Statement statement(db_, "UPDATE feed SET icon_fetched_at = ?1 WHERE id = ?2",
+                            "feed icon checked");
+        return runOnce(statement, {checkedAt, feedId});
+    }
+    Statement statement(db_,
+                        "UPDATE feed SET icon_fetched_at = ?1, icon_blob = ?2, "
+                        "icon_etag = NULLIF(?3, '') WHERE id = ?4",
+                        "feed icon stored");
+    return runOnce(statement, {checkedAt, icon, etag, feedId});
 }
 
 }  // namespace tide::storage

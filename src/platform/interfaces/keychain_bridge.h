@@ -1,4 +1,4 @@
-// 06 §3 — macOS Keychain. Secrets never reach SQLite, QSettings or the log files.
+// macOS Keychain. Secrets never reach SQLite, QSettings or the log files.
 #pragma once
 
 #include <QString>

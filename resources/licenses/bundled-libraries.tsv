@@ -1,0 +1,26 @@
+# library file name prefix	licence file(s) in this folder. scripts/verify_bundle.sh fails for a library not listed.
+libb2	libb2.txt
+libbrotli	brotli.txt
+libcrypto	openssl.txt
+libssl	openssl.txt
+libdbus	dbus.txt
+libdouble-conversion	double-conversion.txt
+libfreetype	freetype.txt
+libgio	lgpl-2.1.txt
+libglib	lgpl-2.1.txt
+libgmodule	lgpl-2.1.txt
+libgobject	lgpl-2.1.txt
+libgthread	lgpl-2.1.txt
+libintl	lgpl-2.1.txt
+libgraphite2	graphite2.txt
+libharfbuzz	harfbuzz.txt
+libicu	icu.txt
+libjpeg	libjpeg-turbo.txt
+liblzma	liblzma.txt
+libmd4c	md4c.txt
+libpcre2	pcre2.txt
+libpng	libpng.txt
+libsharpyuv	libwebp.txt
+libwebp	libwebp.txt
+libtiff	libtiff.txt
+libzstd	zstd.txt

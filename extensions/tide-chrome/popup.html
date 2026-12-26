@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tide RSS Clipper</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon-32.png" alt="Tide" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Tide</h1>
+          <p id="statsLine" class="brand-sub">Checking connection…</p>
+        </div>
+      </div>
+      <span id="statusPill" class="pill pill-loading" title="Connection status">…</span>
+    </header>
+
+    <section id="setupBanner" class="banner hidden">
+      <p class="banner-title">Native helper not installed yet</p>
+      <p class="banner-text">
+        Run <code>scripts/install_chrome_host.sh</code> (or click
+        <strong>Install Chrome helper</strong> in Tide → Settings → Browser extension) to add
+        feeds silently without opening the app.
+      </p>
+      <p class="banner-text muted">Fallback links still work via <code>tide://</code>.</p>
+    </section>
+
+    <section class="controls">
+      <label class="folder-label" for="folderSelect">Save to folder</label>
+      <select id="folderSelect" class="select">
+        <option value="">No folder (top level)</option>
+      </select>
+    </section>
+
+    <section class="feeds-section">
+      <div class="section-head">
+        <h2 class="section-title">Feeds on this page</h2>
+        <div class="section-actions">
+          <button id="rescanBtn" class="btn-link" type="button" title="Rescan current tab">
+            Rescan
+          </button>
+          <button id="addAllBtn" class="btn-link hidden" type="button">Add all</button>
+        </div>
+      </div>
+      <div id="feedList" class="feed-list">
+        <p class="empty">Scanning current page…</p>
+      </div>
+    </section>
+
+    <section class="manual-section">
+      <form id="manualForm" class="manual-form">
+        <input
+          id="manualUrl"
+          type="url"
+          placeholder="https://example.com/feed.xml"
+          autocomplete="off"
+          spellcheck="false"
+          required
+        />
+        <button id="manualAddBtn" type="submit" class="btn-primary">Add</button>
+      </form>
+      <p id="toast" class="toast hidden" role="status"></p>
+    </section>
+
+    <footer class="footer">
+      <span class="footer-hint">Extension ID: <code id="extIdCode">…</code></span>
+      <button id="openAppBtn" type="button" class="btn-secondary">Open Tide</button>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Name=Tide
+GenericName=Feed Reader
+Comment=Local-first RSS, Atom, and JSON Feed reader
+Exec=@TIDE_EXEC_PATH@ %U
+Icon=app.tide.reader
+Type=Application
+Categories=Network;News;Feed;
+Keywords=rss;atom;json;feed;news;reader;
+StartupWMClass=app.tide.reader
+StartupNotify=true
+MimeType=x-scheme-handler/tide;text/x-opml;text/xml;application/xml;
+Terminal=false

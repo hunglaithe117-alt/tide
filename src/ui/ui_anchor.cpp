@@ -5,7 +5,7 @@
 namespace tide::ui {
 
 QString layerName() {
-    // QWidget is the marker that this target is allowed to link Qt6::Widgets (01 §2).
+    // QWidget shows that this target is allowed to link Qt6::Widgets.
     return QStringLiteral("tide_ui");
 }
 

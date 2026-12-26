@@ -1,33 +1,74 @@
 # Tide
 
-A **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for macOS, written in C++17 with Qt 6.
+A **100% free, zero-limit, local-first** RSS / Atom / JSON Feed reader for **macOS** and **Linux**, written in C++17 with Qt 6.
 
-Unlike cloud-gated feed readers such as `/Applications/Feeder.app` (feeder.co), Tide has **no tiers, no paywalls, and no artificial limits**: unlimited feeds, 1-minute minimum polling, configurable/unlimited retention, full-text search across every stored article and note, nested folders, tags, rules & filters, duplicate grouping, full-text article extraction, daily briefing & local dashboard, unlimited macOS TTS, native source adapters (YouTube, Mastodon, Bluesky, Telegram, Google News, HTML scrape, IMAP newsletters), webhook integrations, static RSS/HTML publishing, opt-in BYO-key AI, and optional self-hosted sync.
-
-Status: **Detailed Design complete** (baseline + 8 implementation specifications under `docs/design/`).
+Tide has **no accounts, no tiers, no paywalls, and no artificial limits**: unlimited feeds, 1-minute minimum polling, configurable or unlimited retention, FTS5 full-text search across every stored article and note, nested folders, tags, rules & filters, duplicate grouping, full-text article extraction, daily briefing & local dashboard, text-to-speech, native source adapters (YouTube, Mastodon, Bluesky, Telegram, Google News, HTML scrape, IMAP newsletters), webhook integrations, static RSS/HTML publishing, opt-in BYO-key AI, optional self-hosted sync, and the **Tide RSS Clipper** Chrome extension.
 
 ## Documentation
 
 | File | Contents |
 |---|---|
-| [docs/feature-scope.md](docs/feature-scope.md) | Complete free & unlimited capability specification and engineering milestones (`M1`–`M5`) |
-| [docs/architecture.md](docs/architecture.md) | Reconciled v0.2 system architecture: strict dependency DAG, threading, budgets, ADRs |
-| [docs/schema.sql](docs/schema.sql) | Verified SQLite v1 baseline schema (`001_init.sql` source of truth) |
-| [docs/design/README.md](docs/design/README.md) | Detailed Design index (specs `01`–`08`) and Requirement Traceability Matrix |
+| [docs/RELEASE.md](docs/RELEASE.md) | 0.1.0 release notes, privacy statement, signing/notarization, benchmarks |
+| [docs/LINUX.md](docs/LINUX.md) | Linux dependencies, build, install, packaging (`.tar.gz`/`.deb`), platform differences |
+| [extensions/tide-chrome/README.md](extensions/tide-chrome/README.md) | Tide RSS Clipper Chrome extension setup and Native Messaging host |
+| [docs/feature-scope.md](docs/feature-scope.md) | Capability specification and engineering milestones (`M1`–`M5`) |
+| [docs/architecture.md](docs/architecture.md) | System architecture: strict dependency DAG, threading, budgets, ADRs |
+| [docs/schema.sql](docs/schema.sql) | SQLite v1 baseline schema (`001_init.sql` source of truth) |
+| [docs/design/README.md](docs/design/README.md) | Detailed Design index and Requirement Traceability Matrix |
+
+## Chrome Extension (Tide RSS Clipper)
+
+Tide ships a Manifest V3 Chrome extension in [`extensions/tide-chrome`](extensions/tide-chrome) (also bundled inside the app) that auto-detects RSS, Atom, JSON Feed, YouTube channels/playlists, Reddit subreddits/posts, and GitHub releases/commits on any webpage and adds them straight to Tide — **even when the desktop app is closed**.
+
+- **From Tide:** open **Tools → Chrome Extension...** (or **Settings → Browser extension**) and click **Set up for Chrome**.
+- **From CLI:** run `./scripts/install_chrome_host.sh` (supports both macOS and Linux), then load `extensions/tide-chrome` unpacked in `chrome://extensions/`.
+
+See [extensions/tide-chrome/README.md](extensions/tide-chrome/README.md) for details.
 
 ## Migration from Feeder
 
-Export your subscriptions from Feeder (`Settings → Import/Export → Export OPML`) and import the OPML file into Tide. Nested folders are preserved automatically; no Feeder account or API is used.
+Export your subscriptions from Feeder (`Settings → Import/Export → Export OPML`) and import the OPML file into Tide (`File → Import OPML` or `Cmd+I`). Nested folders are preserved automatically; no Feeder account or API is used.
 
-## Build (Conan 2 + CMake)
+## Build on macOS (Conan 2 + CMake)
 
-See [docs/design/01-module-and-build-spec.md](docs/design/01-module-and-build-spec.md) for the strict CMake target graph, Conan 2 profile, and macOS bundle verification gate.
+Requirements: macOS 15.0+, Xcode Command Line Tools, CMake 3.25+, Ninja, Conan 2, and Homebrew Qt 6.
 
 ```sh
-conan install . -of build -s build_type=Release --build=missing
+brew install qt cmake ninja conan
+conan profile detect   # once per machine
+```
+
+Release build and tests (use `Debug` and `conan-debug` for a debug build):
+
+```sh
+conan install . -pr:h conan/macos.profile -of build -s build_type=Release --build=missing
 cmake --preset conan-release
 cmake --build --preset conan-release
 ctest --preset conan-release
 ```
 
-Qt 6 is linked dynamically under LGPLv3. Other dependencies: `libxml2` (MIT), `SQLite` (public domain), `lexbor` (Apache-2.0), `spdlog` (MIT), `Catch2` (BSL-1.0).
+The `conan-asan`, `conan-tsan`, and `fuzz` presets need their own `conan install`; the command is in each preset's `description` in [CMakePresets.json](CMakePresets.json).
+
+To package a self-contained `Tide.app` and DMG:
+
+```sh
+./scripts/package.sh
+./scripts/verify_bundle.sh --allow-unsigned dist/Tide.app   # --require-signed for Developer ID builds
+```
+
+For local use on macOS, copy `dist/Tide.app` into `~/Applications/` or `/Applications/`.
+
+## Build & Install on Linux
+
+See [docs/LINUX.md](docs/LINUX.md) for Ubuntu/Debian, Fedora, and Arch dependencies and packaging. Quick start:
+
+```sh
+conan profile detect   # once per machine
+conan install . -pr:h conan/linux.profile -of build/LinuxRelease -s build_type=Release --build=missing
+./scripts/package_linux.sh
+./scripts/install_linux.sh
+```
+
+## License
+
+Tide is released under the [MIT License](LICENSE). Qt 6 is linked dynamically under LGPLv3. Other dependencies: `libxml2` (MIT), `SQLite` (public domain), `lexbor` (Apache-2.0), `spdlog` (MIT), `fmt` (MIT), `Catch2` (BSL-1.0, test builds only). Full license texts ship inside the app bundle.

@@ -1,12 +1,7 @@
-// Domain and cross-phase value types for every layer above tide_core (02 §1, 04 §1).
+// Value types shared by the storage, network and service layers.
 //
-// Every timestamp in this header is a qint64 UTC Unix epoch second, 0 = unset (02 §1).
-// QDateTime is a parsing and formatting boundary concern and must not appear in a type that
-// tide_core and the headless tests compile: those targets link Qt6::Core only.
-//
-// The types are the contract between the storage, network and service layers, so later
-// phases add behaviour around them rather than fields to them. A missing member is a design
-// change, not a local edit.
+// Every timestamp here is a qint64 UTC Unix epoch second, 0 = unset. Do not use QDateTime in these
+// types: it belongs at the parsing and formatting boundary.
 #pragma once
 
 #include <QByteArray>
@@ -18,13 +13,13 @@
 
 namespace tide {
 
-// 02 §1 — where a feed's items come from (07 §3). The enum value is persisted in
-// `feed.source_kind` as an int, so the numbers are part of the on-disk contract.
+// Where a feed's items come from. Persisted in `feed.source_kind` as an int, so the numbers are
+// part of the on-disk format.
 enum class SourceKind : int {
     Rss = 0, YouTube, Mastodon, Bluesky, Telegram, GoogleNews, HtmlScrape, Imap
 };
 
-// 02 §1 — state of the post-ingest full-text extraction (04 §3.2).
+// State of the full-text extraction that runs after ingest.
 enum class ExtractStatus : int {
     NotAttempted = 0, Succeeded = 1, Failed = 2, Skipped = 3
 };
@@ -46,7 +41,7 @@ struct Tag {
 struct Feed {
     qint64 id = 0;
     QString url;
-    QString urlKey;  // core::canonicalUrlKey(url) — 02 §2.1.
+    QString urlKey;  // core::canonicalUrlKey(url).
     QString siteUrl;
     QString title;
     QString customTitle;  // Empty => displayTitle() falls back to title, then url.
@@ -56,7 +51,7 @@ struct Feed {
     QString iconEtag;
     qint64 iconFetchedAt = 0;
     std::optional<qint64> folderId;
-    int position = 0;  // Sibling order inside folderId (D-009.4).
+    int position = 0;  // Sibling order inside folderId.
     SourceKind sourceKind = SourceKind::Rss;
     QString sourceConfigJson;
     std::optional<int> ttlMinutes;
@@ -74,17 +69,16 @@ struct Feed {
     qint64 createdAt = 0;
     qint64 updatedAt = 0;
 
-    // 02 §1 — sidebar and list label. Renaming a feed never touches `title`, so the user's
-    // name survives feed refreshes that rewrite the parsed title.
+    // Sidebar and list label. Renaming a feed never touches `title`, so the user's name survives
+    // feed refreshes that rewrite the parsed title.
     QString displayTitle() const {
         if (!customTitle.isEmpty()) return customTitle;
         return title.isEmpty() ? url : title;
     }
 };
 
-// 02 §1 — the only article shape an article list may load. Keep this the lightweight
-// projection: body fields live in ArticleDetail so a 200-row page stays inside the ≤ 50 ms /
-// ≤ 500 MB budgets (02 §1.1).
+// The only article shape an article list may load. Keep it lightweight (body fields live in
+// ArticleDetail) so a 200-row page stays within the load time and memory budgets.
 struct ArticleListItem {
     qint64 id = 0;
     qint64 feedId = 0;
@@ -100,7 +94,8 @@ struct ArticleListItem {
     bool hasEnclosure = false;
     bool hasTags = false;  // At least one tag; list rows never load tag names.
     int duplicateCount = 0;  // Populated when duplicate collapse is active.
-    QString searchSnippet;   // Populated only for FTS5 search queries.
+    // Only for FTS5 searches: escaped text with the matched words in <b></b>.
+    QString searchSnippet;
     double searchRank = 0.0;
 };
 
@@ -123,7 +118,7 @@ struct ArticleAiResult {
     qint64 createdAt = 0;
 };
 
-// 02 §1 — full article, loaded on selection in ReaderView.
+// Full article, loaded on selection.
 struct ArticleDetail {
     qint64 id = 0;
     qint64 feedId = 0;
@@ -153,7 +148,7 @@ struct ArticleDetail {
     QVector<ArticleAiResult> aiResults;
 };
 
-// 04 §1.3/§1.4 — one attachment as the parser saw it, before it becomes Enclosure rows.
+// One attachment as the parser saw it, before it becomes Enclosure rows.
 struct ParsedEnclosure {
     QUrl url;
     QString mime;
@@ -161,22 +156,22 @@ struct ParsedEnclosure {
     QString title;
 };
 
-// 04 §1.3/§1.4 — one item as the parser produced it. Dates stay qint64 epoch seconds; the
-// parser owns QDateTime and clamps at its own boundary (04 §1.4).
+// One item as the parser produced it. Dates are qint64 epoch seconds; the parser handles
+// QDateTime and clamping itself.
 struct ParsedItem {
     QString guid;  // Trimmed <guid>/<id>, empty when absent (feeds the fallback chain).
     QUrl url;
     QString title;
     QString author;
     QString html;     // content:encoded / Atom content / JSON content_html, unsanitized.
-    QString summary;  // Plain text, <= 400 chars (04 §1.3).
+    QString summary;  // Plain text, <= 400 chars.
     qint64 publishedAt = 0;     // 0 when unparseable; caller substitutes fetch time.
-    qint64 rawPublishedAt = 0;  // Parsed value before clamping; fallback-GUID input (04 §1.4).
+    qint64 rawPublishedAt = 0;  // Parsed value before clamping; input to the fallback GUID.
     bool hasParsedDate = false;
     QVector<ParsedEnclosure> enclosures;
 };
 
-// 04 §1.3 — channel-level metadata plus the item batch that survived the 300-item cap.
+// Channel-level metadata plus the item batch that survived the 300-item cap.
 struct ParsedFeed {
     QString title;
     QUrl siteUrl;
@@ -186,15 +181,15 @@ struct ParsedFeed {
     QVector<ParsedItem> items;
 };
 
-// 04 §1.1 — transport facts the parser needs to resolve relative URLs and to stamp dates.
-// finalUrl is the root xml:base after redirects; fetchedAt is epoch seconds.
+// What the parser needs to resolve relative URLs and stamp dates. finalUrl is the root xml:base
+// after redirects; fetchedAt is epoch seconds.
 struct HttpMeta {
     QUrl finalUrl;
     QString contentType;
     qint64 fetchedAt = 0;
 };
 
-// 04 §1.1 — the whole parse attempt. `format` is "rss2" | "rss1" | "atom1" | "json1".
+// The whole parse attempt. `format` is "rss2" | "rss1" | "atom1" | "json1".
 struct ParseResult {
     bool ok = false;
     QString format;
@@ -202,16 +197,14 @@ struct ParseResult {
     QString error;
 };
 
-// 02 §5.4 — what one feed fetch changed, emitted after COMMIT so the models can patch rows
-// without requerying.
+// What one feed fetch changed, emitted after COMMIT so models can patch rows without requerying.
 struct IngestDelta {
     QVector<qint64> insertedIds;
     QVector<qint64> updatedIds;
 };
 
-// 03 §1.2 — call-site intent of a network request; the URL/redirect policy is derived from
-// it rather than from bare booleans. Declared in core because the scheduler (services) and
-// the fetcher (net) both name it, and 01 §2 forbids either layer depending on the other.
+// Why a network request is made; the URL/redirect policy is derived from it. Declared in core
+// because both the services and net layers use it and neither may depend on the other.
 enum class FetchKind {
     Feed,        // Scheduler poll or manual feed refresh.
     Discovery,   // Add Feed landing page and FeedFinder probes.
@@ -223,8 +216,7 @@ enum class FetchKind {
     Sync         // FreshRSS Google Reader API.
 };
 
-// 02 §5.3 — parsed search input for Scope::Search. The field holds the FTS5 MATCH expression
-// produced by SearchQueryParser; the parser and its filter predicates are a phase-3 detail.
+// Parsed search input. For Scope::Search, searchQuery holds the FTS5 MATCH expression.
 struct Scope {
     enum class Kind : int {
         All = 0, Unread, Starred, Today, Feed, Folder, Tag, Search, Digest
@@ -232,7 +224,7 @@ struct Scope {
 
     Kind kind = Kind::All;
     qint64 id = 0;                // Feed / Folder / Tag row id; unused otherwise.
-    bool recursive = false;       // Folder only: include descendant folders (02 §5.1).
+    bool recursive = false;       // Folder only: include descendant folders.
     QString searchQuery;          // Search only: FTS5 MATCH expression.
 
     static Scope all() { return Scope{}; }
@@ -254,14 +246,15 @@ struct Scope {
     }
 };
 
-// 02 §5.1 — date sort is the default page order.
+// Date sort is the default page order.
 enum class SortOrder : int {
     PublishedDesc = 0,  // ORDER BY published_at DESC, id DESC.
-    RelevanceAsc        // FTS5 bm25 rank ASC, id DESC; search results only.
+    RelevanceAsc,       // FTS5 bm25 rank ASC, id DESC; search results only.
+    PublishedAsc        // ORDER BY published_at ASC, id ASC.
 };
 
-// 02 §5.1 — the last row of the previous page, in whichever order produced it. `byRank`
-// selects the {rank, id} variant; otherwise the {publishedAt, id} variant is used.
+// The last row of the previous page, in whichever order produced it. `byRank` selects the
+// {rank, id} variant; otherwise the {publishedAt, id} variant is used.
 struct KeysetCursor {
     bool byRank = false;
     qint64 id = 0;
@@ -277,8 +270,8 @@ struct KeysetCursor {
     }
 };
 
-// 02 §5.1 — one page request. The duplicate-collapse policy belongs to the model and the
-// setting (reading.collapse_duplicates), so the type only carries the resolved flag.
+// One page request. collapseDuplicates is the already-resolved value of the
+// reading.collapse_duplicates setting.
 struct ArticleQuery {
     Scope scope;
     SortOrder sort = SortOrder::PublishedDesc;
@@ -289,8 +282,7 @@ struct ArticleQuery {
 
 namespace core {
 
-// 02 §5.1 — the recursive folder CTE stops at this depth, which is also the limit folder
-// reparenting enforces (05 §2).
+// The recursive folder query stops at this depth, which is also the limit for moving folders.
 inline constexpr int kMaxFolderDepth = 32;
 
 }  // namespace core

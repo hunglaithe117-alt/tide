@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes build-tree rpaths from a deployed Tide.app (01 §4.2 step 3).
+# Removes build-tree rpaths from a deployed Tide.app.
 #
 # The linker records the rpaths Conan and the Qt prefix live at; macdeployqt needs them to find
 # the frameworks it copies, so they cannot be skipped at link time. Once deployment is done
@@ -20,7 +20,7 @@ while IFS= read -r -d '' file; do
     [[ -z "$rpath" ]] && continue
     case "$rpath" in
       /Users/*|/opt/homebrew/*|*.conan2/*|*/build/*)
-        install_name_tool -delete_rpath "$rpath" "$file" 2>/dev/null || true
+        install_name_tool -delete_rpath "$rpath" "$file"
         removed=$((removed + 1))
         ;;
     esac

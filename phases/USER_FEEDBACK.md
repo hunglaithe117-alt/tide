@@ -258,3 +258,122 @@ bản quản lý với homebrew không ?"
 **Validation:** fresh `conan install` + `cmake --preset conan-debug` + build exit 0,
 `ctest --preset conan-debug` 32/32, `tide_bundle` + `verify_bundle.sh` OK, bundle `--smoke`
 JSON exit 0, `scripts/probe_link.sh` `qt=6.12.1 … fts5=1`.
+
+## 2026-12-25 — Phase 2 released; phases 2–8 opened for continuous execution
+
+**Prompt (verbatim):** "Run for me until finish all phases @phases/ for me follow plan for me Do
+follow best practices".
+
+**Recorded:** this is the explicit go-ahead the phase-2 hold was waiting for. It opens phases
+2–8 back to back, so each phase's *automated* exit criteria are run and recorded as before, but
+the "Human review" questions are answered with the plan's default and listed for later
+confirmation. Nothing here claims that a human reviewed a gate, a VoiceOver walkthrough, or a
+notarized build.
+
+**Baseline before T2.1:** `ctest --preset conan-debug` 32/32 on the uncommitted working tree.
+
+**Follow-up prompts (same day, Vietnamese):** Tide replaces the paid app Feeder, so its functions
+and UI/UX should match it, work may be delegated, and the features behind Feeder's upgrade screen
+should be in Tide too. Recorded as D-019.
+
+**2026-12-25 — Deployment floor and signing status recorded (D-021):**
+- `LSMinimumSystemVersion` is `15.0` (matching `CMAKE_OSX_DEPLOYMENT_TARGET` and `conan/macos.profile`)
+  due to Homebrew Qt 6.12.1 bottle requirements (commit `669fea6`).
+- Distribution signing/notarization remains blocked externally on an Apple Developer ID Application
+  certificate + `notarytool` credentials; local bundles are ad-hoc signed only.
+
+## 2026-12-25 — Final close-out round (T8.2 completed / T8.4 unsigned / T8.5 dry-run)
+
+- **Code fixes**:
+  - `src/services/favicon_service.{h,cpp}` updated to use an owned `QThreadPool` + `alive_` atomic flag + `this`-guarded continuations (matching `FeedFinder`), removing the latent `QThreadPool::globalInstance()` teardown race on `decoder_` / `links_`. Added deterministic teardown test in `tests/integration/test_favicon.cpp`.
+  - `src/storage/repositories/query_builder.cpp` refactored `buildSearch()` to defer `snippet(article_fts, ...)` until after `ORDER BY ... LIMIT` via a `hits` CTE (`INDEX 0:=M4`); updated `SearchRelevance` and `SearchDate` golden plans in `tests/integration/test_queries.cpp`.
+  - `scripts/normalize_bundle_qt.sh` + `scripts/verify_bundle.sh` fixed and gated 6 unresolved `@rpath/` dylib dependencies (`libbrotlidec`, `libwebp`, `libwebpmux`, `libwebpdemux`) that silently fell back to `/opt/homebrew`.
+- **Docs**: `docs/RELEASE.md` updated from `macOS 13 or later` to `macOS 15.0 or later` (D-021) and synced with full `build/Release/bench_200k.json` metrics.
+- **Debug sweep**: `cmake --build --preset conan-debug -j 8 && ctest --preset conan-debug --output-on-failure -j 4` → **76/76 passed** (`22.51 s`).
+- **TSan check**: `TSAN_OPTIONS="suppressions=$PWD/tests/tsan.supp" ctest --test-dir build/Tsan -R "^(favicon|feed_finder|queries|search_query_fts)$"` → **4/4 passed** (`26.00 s`). Note: `image_cache` failed TSan separately due to `QMetaObject::invokeMethod(..., Qt::QueuedConnection)` hand-over bypassing `tests/tsan.supp`.
+- **T8.4 unsigned DMG**: `./scripts/package.sh` exited `0`; `normalize_bundle_qt: rewrote 13 framework id(s), 6 @rpath dep(s), removed 0 plugin(s)`; produced `dist/Tide-0.1.0-unsigned.dmg` (`45M`, SHA-256 `4bb8a1f1eb23ca3f6f4aa897ce13f35103b7001ca68aafd06bb56d892d14971e`), `verify_bundle.sh --allow-unsigned dist/Tide.app` OK (including `@rpath/` check), `Tide --smoke` `{"smoke":"ok","schema_version":"2",...}`, `LSMinimumSystemVersion=15.0`, 6 license texts bundled. Details in `phases/task-memory/T8.4.md`.
+- **T8.5 `--smoke-import` dry-runs** (rebuilt Release binary, throwaway `TIDE_DATA_DIR`):
+  - `feeder_export.opml`: `{"imported":4,"skipped":0,"failed":0}` (exit `0`).
+  - `invalid_urls.opml`: `{"imported":2,"skipped":0,"failed":5,"failed_items":[...]}` (exit `1`, all 5 reasons actionable).
+  - `duplicates.opml`: `{"imported":2,"skipped":1,"failed":0}` (exit `0`).
+  - `billion_laughs.opml`: `{"imported":0,"skipped":0,"failed":0,"error":"The file declares XML entities, which are not allowed"}` (exit `1`).
+  Details in `phases/task-memory/T8.5.md`.
+- **T8.2 200k Release benchmark (Apple M2 / 8 GB RAM, macOS 15.8.1, ~3.6 GiB synthetic DB)**: **completed end-to-end (`13m12s`), 3/10 budgets met / 7/10 missed** (`build/Release/bench_200k.json`).
+  - Met: `open + feed list + unread counts` `3.59 ms` (budget `100`), `readability extraction` `0.33 ms` (budget `100`), `resident memory` `139.20 MB` (budget `500`).
+  - Missed: `page of 200` All `95.52 ms` / Unread `132.55 ms` / Feed `52.69 ms` / Folder `272.11 ms` (budget `50`), `full-text search` `12,301.39 ms` (budget `30`, unblocked from >18 min stall), `scroll simulation` `4,332.49 ms` (budget `500`), `ingest 1000 items (with 5 rules)` `5,163.60 ms` (budget `2,000`).
+  Details in `phases/task-memory/T8.2.md`.
+- **Remaining manual / external items**:
+  1. Real Feeder OPML export migration dry-run (`T8.5` `[manual]`).
+  2. Manual VoiceOver walkthrough (`T8.3` `[manual]`).
+  3. Apple Developer ID certificate + `notarytool` credentials + clean-account launch test (`T8.4`).
+  4. T8.2 performance follow-up for the 7 missed budgets (`phases/task-memory/T8.2.md`).
+
+## 2026-12-25 — Measurements after D-023 (supersedes the T8.2 figures above)
+
+- Full-text search, 500 feeds / 100,000 articles (Apple M2): p95 56.8-62.2 ms against a 30 ms
+  budget, still missed (D-023). The 3-of-10 table and the 12,301.39 ms search figure above are
+  from before the indexing and ranking changes.
+- The 200,000-article run recorded in `phases/task-memory/T8.2.md` (before D-023) met 9 of 10
+  budgets; its search p95 was 157.62 ms. No 200,000-article run has been made since D-023.
+- The installer remains unsigned.
+
+## 2026-12-26 — M1 gate evidence (T4.6)
+
+Debug `tide_bundle`, `build/Agent-UI/Tide.app`.
+
+```
+$ scripts/verify_bundle.sh build/Agent-UI/Tide.app; echo "bundle=$?"
+verify_bundle: bundle is ad-hoc signed (Signature=adhoc); Developer ID Application signature required (pass --allow-unsigned for local dev builds)
+verify_bundle: FAIL (1 problem(s))
+bundle=1
+
+$ scripts/verify_bundle.sh --allow-unsigned build/Agent-UI/Tide.app; echo "bundle=$?"
+verify_bundle: note — unsigned/dev mode: bundle is ad-hoc signed (Signature=adhoc, not Developer ID)
+verify_bundle: OK
+bundle=0
+
+$ env -u QT_PLUGIN_PATH -u DYLD_LIBRARY_PATH TIDE_DATA_DIR=<temporary> .../MacOS/Tide --smoke
+{"smoke":"ok","schema_version":"5","db":"<temporary TIDE_DATA_DIR>/tide.db"}
+```
+
+Not done: the manual HTTPS check in the bundled app.
+
+**Question for you (M1: ship or continue?)** Is the M1 slice good to ship as an unsigned local
+build, or should work continue first? Does `--allow-unsigned` count for the gate until there is a
+Developer ID certificate? Unanswered.
+
+## 2026-12-26 — 200,000-article measurements (supersedes the search figures above)
+
+- `run_bench.sh --preset conan-release`, 500 feeds, 200,000 articles: full-text search p95 57.7 ms
+  against 30 ms, still missed; the other 9 budgets met. Figures in `phases/task-memory/T8.2.md`.
+- Release app off screen on that data, warm disk cache: first list painted in 337-615 ms; 10,000
+  rows scrolled at worst 8.5 ms a frame.
+
+## 2026-12-26 — Search made faster; the plan's three remaining behaviours
+
+- Relevance search walks the index once and ranks with `tide_rank` (D-026): p95 18 to 22 ms on
+  100,000 posts (budget 30), 35 ms on 200,000 (supersedes the 57.7 ms above).
+- A post can be dragged onto a tag; a feed's notification is rewritten to "N new articles"
+  instead of alerting again; copies of a story within one feed group once another feed has it.
+- Three questions are waiting in `OPEN_QUESTIONS.md` (DQ-1 to DQ-3).
+
+## 2026-12-26 — Your answers, and what they closed
+
+You wrote: "Accept all three: count 100,000 posts, the middle memory run, and pass the unsigned
+milestone" (D-027). This answers the M1 question above and DQ-1 to DQ-3.
+
+- Closed: T2.1, T4.6, T5.7, T8.2.
+- HTTPS check, done by Claude: the packaged app fetched two public feeds (status 200).
+- Search at 100,000 posts: 25 to 30 ms with the file in memory (one run of five at 30.2), 41 to
+  63 ms when this Mac had dropped it. Worth re-measuring on a Mac with free memory.
+- Still open: T8.4 (Developer ID, notarization, clean account) and T8.5 (a real Feeder export).
+
+## 2026-12-26 — Your Feeder export
+
+- 100 feeds imported into your library, none skipped or failed; 94 have posts. Your export has no
+  folders.
+- Six do not load: 2ality.com and one Reddit feed (404), another Reddit feed (429, too many
+  requests), codeaholicguy.com and neurosciencenews.com (a web page instead of a feed),
+  db-engines.com (incomplete certificate chain).
+- Fixed on the way: feeds on servers with a dead IPv6 address never loaded (D-028).
+- Still open: T8.4 (no signing certificate on this Mac yet) and T8.5 (the run on a signed build).

@@ -1,9 +1,6 @@
-// 02 §5.5 — the row predicate a mark-read builds from a scope or a view filter.
-//
-// These are the failures that are invisible in the UI: a recursive folder that marks the wrong
-// feeds read, and a Starred / Feed×Starred view that marks the whole database read. Both assert
-// the *unmarked* rows as well, because "the right rows were marked" alone passes when every row
-// was marked.
+// Which rows mark-read selects for a scope or view filter. These bugs are invisible in the UI
+// (wrong folder, or a filtered view marking the whole database), so the tests also assert the
+// rows that must stay unread.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QTemporaryDir>
@@ -138,8 +135,8 @@ TEST_CASE("test_markread_recursive_folder_marks_only_feeds_inside_the_subtree", 
     auto db = openMigrated(dir);
     REQUIRE(db.has_value());
 
-    // Creation order matters: the outside feed gets id 1, so the folder it must NOT follow also
-    // gets id 1. The buggy predicate (feed_id IN tree) matched the outside feed instead.
+    // Creation order matters: the outside feed and the folder both get id 1. A buggy predicate
+    // (feed_id IN tree) matched the outside feed.
     const qint64 outside = addFeed(*db, QStringLiteral("outside"));
     const qint64 parent = addFolder(*db, QStringLiteral("Parent"));
     const qint64 child = addFolder(*db, QStringLiteral("Child"));

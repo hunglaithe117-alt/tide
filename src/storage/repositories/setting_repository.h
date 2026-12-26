@@ -1,4 +1,4 @@
-// The `setting` table (05 §7.2).
+// The `setting` table.
 //
 // The repository stores and returns the persisted text form; interpreting that text as a typed
 // value belongs to SettingsStore, which owns the schema. Keeping the split here means a second

@@ -1,4 +1,4 @@
-// One write transaction on the storage thread (02 §3.2, §5.4).
+// One write transaction on the storage thread.
 //
 // Ingest runs inside BEGIN IMMEDIATE .. COMMIT so a feed fetch is one atomic unit: a partly
 // applied batch would leave articles without their enclosures and a feed counter that disagrees

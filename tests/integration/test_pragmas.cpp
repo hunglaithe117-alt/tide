@@ -1,9 +1,6 @@
-// 02 §3.1 / 01 §3.3 — the pragma set is applied and read back on every open, the statement
-// table is emptied before the handle closes, and both integrity checks pass (T1.3 corrections
-// 2, 5 and 6).
-//
-// FTS5 presence is not asserted here: Database::open() refuses to return a handle without
-// ENABLE_FTS5, so every case in this file would fail first.
+// Pragmas are applied and read back on every open, cached statements are released before the
+// handle closes, and integrity checks pass. FTS5 is not asserted: Database::open() already
+// refuses to run without it.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QTemporaryDir>
@@ -36,7 +33,7 @@ PragmaReport readPragmasOf(Database& db) {
     return report;
 }
 
-// Opens and migrates: the pragma cases that read the schema need the frozen v1 to exist.
+// Some pragma cases need the schema to exist.
 void migrate(Database& db) {
     const auto failure = MigrationRunner(tide::storage::defaultMigrations()).run(db);
     INFO(detail(failure));
@@ -52,7 +49,7 @@ TEST_CASE("test_pragmas_fresh_database_reads_back_the_spec_set", "[pragmas]") {
     auto db = Database::open(dir.filePath(QLatin1String(kTideDbName)), &error);
     REQUIRE(db.has_value());
 
-    // 02 §3.1.2 values plus auto_vacuum = 2 (INCREMENTAL), which 02 §3.1.1 sets before any DDL.
+    // auto_vacuum = 2 is INCREMENTAL; it can only be set before any table is created.
     const PragmaReport report = readPragmasOf(*db);
     CHECK(report.journalMode.compare(QStringLiteral("wal"), Qt::CaseInsensitive) == 0);
     CHECK(report.synchronous == 1);
@@ -76,8 +73,8 @@ TEST_CASE("test_pragmas_reopen_keeps_incremental_auto_vacuum", "[pragmas]") {
         REQUIRE(db->close() == std::nullopt);
     }
 
-    // The reopen takes the "existing file" path, which cannot set auto_vacuum any more; a file
-    // that lost it would make incremental_vacuum (02 §6.3) a permanent no-op (T1.3 correction 6).
+    // Reopening cannot set auto_vacuum; a file that lost it would make incremental_vacuum a
+    // permanent no-op.
     auto reopened = Database::open(path, &error);
     REQUIRE(reopened.has_value());
     const PragmaReport report = readPragmasOf(*reopened);
@@ -93,12 +90,12 @@ TEST_CASE("test_pragmas_cached_statements_are_finalized_before_close", "[pragmas
     StorageError error;
     auto db = Database::open(dir.filePath(QLatin1String(kTideDbName)), &error);
     REQUIRE(db.has_value());
-    // No migration in this case: FTS5 keeps its own shadow-table statements prepared on the
-    // connection, so the count would no longer isolate the cache (see statementCount()).
+    // No migration here: FTS5 keeps its own statements prepared on the connection, which would
+    // distort the count.
     CHECK(db->statementCount() == 0);
 
-    // The integrity check of a schema-less database is the page-level PRAGMA on its own, which
-    // is one cached statement; running it twice proves the ScopedStmtReset guard left it usable.
+    // Without a schema the integrity check is a single cached statement; running it twice proves
+    // it was reset properly.
     const auto first = db->integrityCheck();
     INFO(detail(first));
     CHECK(first == std::nullopt);
@@ -112,7 +109,6 @@ TEST_CASE("test_pragmas_cached_statements_are_finalized_before_close", "[pragmas
     REQUIRE(finalized == std::nullopt);
     CHECK(db->statementCount() == 0);
 
-    // close() is only allowed once the statement table is empty (T1.3 correction 5).
     CHECK(db->close() == std::nullopt);
 }
 
@@ -126,12 +122,11 @@ TEST_CASE("test_pragmas_integrity_checks_and_checkpoint_survive_reopen", "[pragm
         REQUIRE(db.has_value());
         migrate(*db);
 
-        // 02 §6.3 step 1 — page-level integrity, then the FTS5 external-content cross-check.
         const auto integrity = db->integrityCheck();
         INFO(detail(integrity));
         CHECK(integrity == std::nullopt);
 
-        // 02 §4.1 — the shutdown checkpoint drains the WAL before the handle goes away.
+        // Shutdown drains the WAL before closing.
         const auto checkpoint = db->walCheckpoint(WalCheckpoint::Truncate);
         INFO(detail(checkpoint));
         CHECK(checkpoint == std::nullopt);

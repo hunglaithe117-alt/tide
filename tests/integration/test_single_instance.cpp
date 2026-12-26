@@ -1,12 +1,7 @@
-// 01 §7 — the lock is exclusive and released, a dead process's lock is reclaimed, the socket
-// name is stable per data directory, and a launch argument round-trips from a second client to
-// the primary's NavigationRouter.
+// Single-instance lock (exclusive, released, reclaimed from a dead process), socket naming, and
+// forwarding a launch argument to the primary.
 //
-// The cross-process case is proven in-process on purpose: QLockFile is a file + O_EXCL + flock,
-// and QLocalServer/QLocalSocket are OS sockets, so a second guard in this process takes the same
-// code paths a second Tide would. A QProcess launch of tide_app would only add the argument
-// plumbing that the same test already covers through forward(), and phase 4 is where a primary
-// stays alive to receive it.
+// A second guard in this process uses the same OS lock and socket paths as a second process.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -96,14 +91,13 @@ TEST_CASE("test_single_instance_lock_is_exclusive_until_released", "[single_inst
         CHECK(second.acquire() == SingleInstanceGuard::Acquisition::Secondary);
         CHECK_FALSE(second.hasLock());
     }
-    // The losing instance must not have removed the winner's lock file on its way out.
+    // The loser must not remove the winner's lock file.
     CHECK(QFile::exists(primary.lockPath()));
 
     primary.release();
     CHECK_FALSE(primary.hasLock());
     CHECK_FALSE(QFile::exists(primary.lockPath()));
 
-    // The next launch — the second `--smoke` run in a row — starts unlocked.
     SingleInstanceGuard next(dir.path());
     CHECK(next.acquire() == SingleInstanceGuard::Acquisition::Primary);
 }
@@ -174,8 +168,8 @@ TEST_CASE("test_single_instance_socket_name_is_canonical_before_and_after_creati
     CHECK(QFileInfo(nested).isDir());
     CHECK(beforeCreation == SingleInstanceGuard::socketNameFor(nested));
 
-    // $TMPDIR may itself run through a symlink (/tmp -> /private/tmp on macOS): the two
-    // spellings of one directory must hash to one name, or two processes disagree.
+    // $TMPDIR may run through a symlink (/tmp -> /private/tmp on macOS); both spellings must hash
+    // to one name.
     const QString temp = QDir::tempPath();
     const QString tempBefore = SingleInstanceGuard::socketNameFor(temp);
     REQUIRE(QDir().mkpath(temp));
@@ -242,8 +236,8 @@ TEST_CASE("test_single_instance_forward_reports_a_primary_that_closes_early", "[
     QLocalServer::removeServer(name);
     QLocalServer server;
     REQUIRE(server.listen(name));
-    // Accept and abort without reading. An argument larger than the socket buffer cannot be
-    // written, so forward() must report the failed hand-off instead of a silent success.
+    // Abort without reading: an argument larger than the socket buffer cannot be written, so
+    // forward() must report failure.
     QObject::connect(&server, &QLocalServer::newConnection, &server, [&server] {
         while (QLocalSocket* peer = server.nextPendingConnection()) {
             peer->abort();
@@ -270,8 +264,7 @@ TEST_CASE("test_single_instance_drops_an_oversized_launch_argument", "[single_in
     QLocalSocket peer;
     peer.connectToServer(primary.socketName());
     REQUIRE(peer.waitForConnected(2000));
-    // A valid deep link padded past the cap: trimming the surplus and routing it would accept a
-    // launch argument the primary never agreed to.
+    // A valid link padded past the size cap must be rejected, not trimmed and routed.
     const QByteArray padded = QByteArray("tide://article/42") + QByteArray(64 * 1024, ' ');
     peer.write(padded);
     peer.waitForBytesWritten(2000);
@@ -282,7 +275,7 @@ TEST_CASE("test_single_instance_drops_an_oversized_launch_argument", "[single_in
     CHECK_FALSE(primary.lastRequest().has_value());
     CHECK(primary.isListening());
 
-    // The oversized connection was dropped, not fatal: the next launch argument still routes.
+    // An oversized connection must not stop later arguments from routing.
     SingleInstanceGuard secondary(dir.path());
     REQUIRE(secondary.acquire() == SingleInstanceGuard::Acquisition::Secondary);
     REQUIRE(secondary.forward(QStringLiteral("tide://feed/7")));
@@ -320,7 +313,7 @@ TEST_CASE("test_navigation_argument_parsing_matches_06_section_7", "[single_inst
         CHECK(subscribe->kind == NavigationKind::Subscribe);
         CHECK(subscribe->subscribeUrl == QUrl(QStringLiteral("https://example.com/feed?a=1")));
 
-        // 06 §7 — anything that is not a web feed is refused before a dialog sees it.
+        // Anything that is not a web feed is refused before a dialog sees it.
         CHECK_FALSE(tide::services::parseNavigationArgument(
                         QStringLiteral("tide://subscribe?url=javascript%3Aalert(1)"))
                         .has_value());
@@ -340,7 +333,6 @@ TEST_CASE("test_navigation_argument_parsing_matches_06_section_7", "[single_inst
         opml.write("<opml version=\"2.0\"/>");
         opml.close();
 
-        // A scheme-less path, relative or absolute, and a file: URL are the three local forms.
         const auto absolute = tide::services::parseNavigationArgument(path);
         REQUIRE(absolute.has_value());
         CHECK(absolute->kind == NavigationKind::ImportOpml);
@@ -358,7 +350,7 @@ TEST_CASE("test_navigation_argument_parsing_matches_06_section_7", "[single_inst
         CHECK(fileUrl->kind == NavigationKind::ImportOpml);
         CHECK(fileUrl->opmlPath == QStringLiteral("/tmp/feeds.opml"));
 
-        // 06 §7 — a remote or script URL is not a local file to import, whatever it ends with.
+        // A remote or script URL is not a local file to import, whatever it ends with.
         CHECK_FALSE(tide::services::parseNavigationArgument(
                         QStringLiteral("https://evil.com/feeds.opml"))
                         .has_value());
@@ -387,8 +379,7 @@ TEST_CASE("test_navigation_argument_parsing_matches_06_section_7", "[single_inst
 }
 
 TEST_CASE("test_startup_acquires_the_lock_before_opening_the_database", "[single_instance]") {
-    // T1.7 correction 2 / 01 §7: the ordering is a contract, so it is asserted rather than left
-    // to review. main.cpp is the only place the startup sequence exists.
+    // The startup order is a contract, checked against main.cpp's source text.
     const QString source = readSourceFile(QStringLiteral("src/app/main.cpp"));
     REQUIRE_FALSE(source.isEmpty());
 

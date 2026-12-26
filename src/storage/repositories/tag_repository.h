@@ -1,4 +1,4 @@
-// The `tag` and `article_tag` tables (02 §1, §5.1 tag scope).
+// The `tag` and `article_tag` tables.
 //
 // Tag names are COLLATE NOCASE UNIQUE, so a case-only rename collides in the database rather
 // than here; the repository reports the constraint instead of normalising on the client.
@@ -30,10 +30,13 @@ public:
     // Alphabetical, which is the sidebar order for the tag list.
     std::optional<StorageError> list(QVector<tide::Tag>* out);
 
+    // The articles that carry the tag.
+    std::optional<StorageError> articleIds(qint64 tagId, QVector<qint64>* out);
+
     std::optional<StorageError> tagsForArticle(qint64 articleId, QVector<tide::Tag>* out);
 
-    // INSERT OR IGNORE: tagging twice is the same state, not an error. The pair is the primary
-    // key, so the ignore only ever absorbs a duplicate.
+    // Tagging twice is the same state, not an error. The pair is the primary key, so only a
+    // duplicate is ignored.
     std::optional<StorageError> attach(qint64 articleId, qint64 tagId);
 
     std::optional<StorageError> detach(qint64 articleId, qint64 tagId);

@@ -124,6 +124,28 @@ std::optional<StorageError> TagRepository::list(QVector<tide::Tag>* out) {
     return std::nullopt;
 }
 
+std::optional<StorageError> TagRepository::articleIds(qint64 tagId, QVector<qint64>* out) {
+    Statement statement(db_, "SELECT article_id FROM article_tag WHERE tag_id = ?1",
+                        "tag articles");
+    if (auto failure = statement.failure()) {
+        return failure;
+    }
+    if (auto failure = statement.bind(1, tagId)) {
+        return failure;
+    }
+    while (true) {
+        bool row = false;
+        if (auto failure = statement.step(&row)) {
+            return failure;
+        }
+        if (!row) {
+            break;
+        }
+        out->append(statement.integer64(0));
+    }
+    return std::nullopt;
+}
+
 std::optional<StorageError> TagRepository::tagsForArticle(qint64 articleId,
                                                           QVector<tide::Tag>* out) {
     Statement statement(db_,
@@ -157,7 +179,7 @@ std::optional<StorageError> TagRepository::tagsForArticle(qint64 articleId,
 std::optional<StorageError> TagRepository::attach(qint64 articleId, qint64 tagId) {
     // ON CONFLICT DO NOTHING keeps a repeat attach idempotent while leaving other constraint
     // violations — a missing article or tag id, enforced by the foreign keys — to surface as an
-    // error instead of being hidden behind a blanket IGNORE (02 §5.5).
+    // error instead of being hidden behind a blanket IGNORE.
     Statement statement(db_,
                         "INSERT INTO article_tag (article_id, tag_id) VALUES (?1, ?2) "
                         "ON CONFLICT DO NOTHING",

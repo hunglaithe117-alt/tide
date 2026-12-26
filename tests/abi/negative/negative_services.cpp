@@ -1,5 +1,5 @@
-// Must not compile: tide_services has no Qt6::Gui on its link interface, so image decoding
-// stays in tide_ui behind IIconDecoder (01 §2, D-004).
+// Must not compile: tide_services does not link Qt6::Gui; image decoding stays in tide_ui
+// behind IIconDecoder.
 #include <QImage>
 
 int main() {

@@ -19,9 +19,8 @@ void addBool(QVector<SettingSpec>& specs, const QString& key, bool defaultValue)
     specs.append(SettingSpec{key, SettingType::Bool, QVariant(defaultValue), std::nullopt, {}});
 }
 
-// `limit` is nullopt where 05 §7.2 states no range; where it does ("int (1–1440)",
-// "int (12–28)"), the bound is enforced rather than clamped, so a corrupt setting is visible
-// instead of silently corrected.
+// `limit` is nullopt where the setting has no range. Out-of-range values are rejected rather than
+// clamped, so a corrupt setting is visible instead of silently corrected.
 void addInt(QVector<SettingSpec>& specs, const QString& key, int defaultValue,
             std::optional<SettingRange> limit = std::nullopt) {
     specs.append(SettingSpec{key, SettingType::Int, QVariant(defaultValue), limit, {}});
@@ -42,9 +41,8 @@ void addEnum(QVector<SettingSpec>& specs, const QString& key, const QString& def
         SettingSpec{key, SettingType::Enum, QVariant(defaultValue), std::nullopt, allowedValues});
 }
 
-// 05 §7.2 rows, in table order, then the D-010 additions. Changing a default here changes what
-// every existing installation reads until the user overrides it, so the values are copied
-// from the spec table, not chosen.
+// Changing a default here changes what every existing installation reads until the user
+// overrides it.
 QVector<SettingSpec> buildSpecs() {
     QVector<SettingSpec> specs;
     specs.reserve(51);
@@ -54,7 +52,7 @@ QVector<SettingSpec> buildSpecs() {
     addBool(specs, QStringLiteral("polling.pause_on_lock_idle"), true);
 
     addInt(specs, QStringLiteral("retention.per_feed_default"), 500,
-           SettingRange{true, 0.0, false, 0.0});  // 0 = unlimited (02 §6.1).
+           SettingRange{true, 0.0, false, 0.0});  // 0 = unlimited.
     addInt(specs, QStringLiteral("retention.global_max"), 200000,
            SettingRange{true, 0.0, false, 0.0});
     addInt(specs, QStringLiteral("retention.protect_unread_days"), 30,
@@ -78,7 +76,10 @@ QVector<SettingSpec> buildSpecs() {
 
     addBool(specs, QStringLiteral("reading.mark_duplicates_read"), false);
 
-    // 05 §7.2 states no upper bound for the image cache, so only the lower one is enforced.
+    addDouble(specs, QStringLiteral("tts.rate"), 1.0, SettingRange{true, 0.75, true, 2.5});
+    addString(specs, QStringLiteral("tts.voice"), QString());  // Empty: the system voice.
+
+    // The image cache has no upper bound, so only the lower one is enforced.
     addInt(specs, QStringLiteral("cache.image_max_mb"), 200,
            SettingRange{true, 0.0, false, 0.0});
 
@@ -90,23 +91,35 @@ QVector<SettingSpec> buildSpecs() {
 
     addBool(specs, QStringLiteral("network.allow_local_feeds"), false);
 
+    // JSON owned by OutboxService. Never holds an address or a credential.
+    addString(specs, QStringLiteral("integrations.targets"), QStringLiteral("[]"));
+    addString(specs, QStringLiteral("integrations.digest_state"), QStringLiteral("{}"));
+
     addBool(specs, QStringLiteral("ai.enabled"), false);
     addString(specs, QStringLiteral("ai.base_url"), QString());
     addString(specs, QStringLiteral("ai.model"), QString());
+    // Empty means the language the system runs in.
+    addString(specs, QStringLiteral("ai.target_language"), QString());
+    addInt(specs, QStringLiteral("ai.rules_daily_calls"), 1000,
+           SettingRange{true, 0.0, false, 0.0});  // 0 = unlimited.
+    // Written by AiRules, not by the user: progress and today's call count, as JSON.
+    addString(specs, QStringLiteral("ai.rules_state"), QString());
+
+    addBool(specs, QStringLiteral("mcp.enabled"), false);
 
     addEnum(specs, QStringLiteral("sync.backend"), QStringLiteral("none"),
             {QStringLiteral("none"), QStringLiteral("freshrss")});
-    // 01 §6 fixes the Debug/Release default and the runtime control; the value domain is
-    // spdlog's level names.
+    addString(specs, QStringLiteral("sync.server_url"), QString());
+    addString(specs, QStringLiteral("sync.username"), QString());
+    addInt(specs, QStringLiteral("sync.interval_min"), 15, SettingRange{true, 5.0, true, 1440.0});
+    // The values are spdlog's level names.
     addEnum(specs, QStringLiteral("logging.level"), QStringLiteral("info"),
             {QStringLiteral("trace"), QStringLiteral("debug"), QStringLiteral("info"),
              QStringLiteral("warn"), QStringLiteral("error"), QStringLiteral("critical"),
              QStringLiteral("off")});
 
-    // 05 §7.2's `shortcuts.*` row: one key per command id. The values are portable
-    // QKeySequence text, which lives in Qt6::Gui, so the schema can only type-check them as
-    // strings; CommandRegistry parses a sequence and rejects a conflicting binding at save
-    // time (05 §7.2). "" means unbound.
+    // One `shortcuts.*` key per command id. The values are QKeySequence text, a Qt6::Gui type, so
+    // the schema can only check that they are strings. "" means unbound.
     for (const ShortcutDefault& shortcut : SettingsSchema::shortcutDefaults()) {
         addString(specs, SettingsSchema::shortcutKey(shortcut.commandId), shortcut.sequence);
     }
@@ -131,7 +144,7 @@ bool isClockKey(const QString& key) {
         || key == QLatin1String("notifications.quiet_end");
 }
 
-// 05 §7.2 types the quiet-hours rows as `"HH:MM"`, which is a shape, not a range.
+// Quiet-hours values are a "HH:MM" shape, not a numeric range.
 bool matchesClockFormat(const QString& text) {
     static const QRegularExpression pattern(
         QStringLiteral("^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"));
@@ -337,9 +350,8 @@ SettingValidation SettingsSchema::validate(const QString& key, const QVariant& c
 }
 
 const QVector<ShortcutDefault>& SettingsSchema::shortcutDefaults() {
-    // 05 §6. Two bindings in that table are listed with an alias (`o` / `Return`, `/` or ⌘F);
-    // the compiled-in default is the primary binding, and the alias stays a widget-level
-    // shortcut so a user remap of the command does not also have to remap the alias.
+    // `o` and `/` also have aliases (Return, Cmd+F). Only the primary binding is listed here; the
+    // alias is meant to stay a widget-level shortcut so remapping the command does not affect it.
     static const QVector<ShortcutDefault> shortcuts = {
         {QStringLiteral("next_article"), QStringLiteral("j")},
         {QStringLiteral("previous_article"), QStringLiteral("k")},

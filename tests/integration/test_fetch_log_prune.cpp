@@ -1,5 +1,5 @@
-// 02 §6.2 — fetch_log keeps at most 50 rows per feed and nothing older than 30 days, and the
-// nightly maintenance runs that DELETE at most once a day or every 100 fetches (T1.6).
+// fetch_log keeps at most 50 rows per feed and nothing older than 30 days; maintenance prunes
+// at most once a day or every 100 fetches.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFuture>
@@ -194,8 +194,7 @@ TEST_CASE("test_fetch_log_prune_keeps_fifty_per_feed_and_drops_rows_older_than_t
         logFetch(*db, first, kNow - 1000 + index);
         logFetch(*db, second, kNow + index);
     }
-    // A feed whose rows are all older than the cutoff loses the age-based rows even though it
-    // has fewer than 50.
+    // Old rows are removed by age even when the feed has fewer than 50.
     for (int index = 0; index < 3; ++index) {
         logFetch(*db, stale, kCutoff - 10 * kDay + index);
     }
@@ -208,7 +207,6 @@ TEST_CASE("test_fetch_log_prune_keeps_fifty_per_feed_and_drops_rows_older_than_t
     QVector<FetchLogRow> firstRows;
     REQUIRE(logs.recent(first, 1000, &firstRows) == std::nullopt);
     REQUIRE(firstRows.size() == 50);
-    // Newest first: the ten oldest rows of each feed are gone.
     CHECK(firstRows.constFirst().startedAt == kNow - 1000 + 59);
     CHECK(firstRows.constLast().startedAt == kNow - 1000 + 10);
 
@@ -221,7 +219,6 @@ TEST_CASE("test_fetch_log_prune_keeps_fifty_per_feed_and_drops_rows_older_than_t
     REQUIRE(logs.recent(stale, 1000, &staleRows) == std::nullopt);
     CHECK(staleRows.isEmpty());
 
-    // A second pass has nothing left to delete.
     int secondDeleted = 0;
     REQUIRE(logs.prune(kCutoff, 50, &secondDeleted) == std::nullopt);
     CHECK(secondDeleted == 0);
@@ -232,7 +229,6 @@ TEST_CASE("test_fetch_log_prune_schedule_runs_at_most_once_a_day_or_after_one_hu
           "[fetch_log_prune]") {
     FetchLogPruneSchedule schedule;
     CHECK(schedule.fetchesSincePrune() == 0);
-    // Nothing has been pruned in this process yet, so the first maintenance pass is due.
     CHECK(schedule.due(kNow));
 
     schedule.recordPrune(kNow);
@@ -269,22 +265,20 @@ TEST_CASE("test_maintenance_prunes_fetch_log_only_when_the_schedule_is_due",
 
     MaintenanceService maintenance(engine);
 
-    // First pass: never pruned, so it is due and trims to the newest 50.
     const MaintenanceReport first = runMaintenance(engine, maintenance, kNow);
     CHECK(first.fetchLogOk);
     CHECK(first.fetchLogPruned);
     CHECK(first.fetchLogDeleted == 10);
     CHECK(fetchLogRowCount(engine, feedId) == 50);
 
-    // Five more fetches are far below both thresholds: a second pass in the same minute must
-    // not run the DELETE again.
+    // Five more fetches are below both thresholds, so the second pass must not prune.
     logFetches(engine, feedId, 5, kNow + 2000);
     REQUIRE(fetchLogRowCount(engine, feedId) == 55);
     const MaintenanceReport second = runMaintenance(engine, maintenance, kNow);
     CHECK_FALSE(second.fetchLogPruned);
     CHECK(fetchLogRowCount(engine, feedId) == 55);
 
-    // The 100th fetch makes it due again regardless of the calendar.
+    // The 100th fetch makes pruning due regardless of time.
     for (int fetch = 0; fetch < FetchLogPruneSchedule::kFetchThreshold; ++fetch) {
         maintenance.noteFetchCompleted();
     }

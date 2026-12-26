@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE rss [<!ENTITY nbsp "&#160;"><!ENTITY co "Tide &amp; Co">]>
+<rss version="2.0"><channel><title>&co;</title><item><guid>1</guid><title>a&nbsp;b by &co;</title><link>https://t.example/1</link></item></channel></rss>

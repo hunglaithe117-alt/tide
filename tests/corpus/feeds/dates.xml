@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel><title>T</title><link>https://t.example/</link>
+<item><guid>est</guid><title>a</title><pubDate>Tue, 02 Jan 2024 03:04:05 EST</pubDate></item>
+<item><guid>pdt</guid><title>b</title><pubDate>02 Jul 2024 03:04 PDT</pubDate></item>
+<item><guid>future</guid><title>c</title><pubDate>Fri, 01 Jan 2099 00:00:00 GMT</pubDate></item>
+<item><title>No date at all</title></item>
+<item><guid>bad</guid><title>e</title><pubDate>last Tuesday</pubDate></item>
+</channel></rss>

@@ -62,8 +62,8 @@ void runSequence(const std::shared_ptr<RunState>& state, MaintenanceOptions opti
                  FetchLogPruneSchedule& fetchLogSchedule) {
     MaintenanceReport& report = state->report;
 
-    // 02 §6.3 step 1 — integrity-check the external-content FTS index; a failed check leaves
-    // the index and the article table disagreeing, so the recovery is a full rebuild.
+    // Integrity-check the external-content FTS index; a failed check leaves the index and the
+    // article table disagreeing, so the recovery is a full rebuild.
     if (auto failure = execMaintenance(context.db, kFtsIntegrityCheck, "FTS integrity check")) {
         report.ftsOk = false;
         report.ftsError = failure->message;
@@ -79,8 +79,8 @@ void runSequence(const std::shared_ptr<RunState>& state, MaintenanceOptions opti
         }
     }
 
-    // 02 §6.3 step 2 — vacuum before the backup (D-008): incremental_vacuum cannot reclaim pages
-    // while the backup's read transaction is live, and both must finish before rotation.
+    // Vacuum before the backup: incremental_vacuum cannot reclaim pages while the backup's read
+    // transaction is live, and both must finish before rotation.
     if (auto failure = execMaintenance(context.db, "PRAGMA incremental_vacuum(200);",
                                        "incremental vacuum")) {
         report.vacuumOk = false;
@@ -101,8 +101,8 @@ void runSequence(const std::shared_ptr<RunState>& state, MaintenanceOptions opti
         report.optimizeOk = true;
     }
 
-    // 02 §6.2 — at most once a day or after 100 fetches. `forceFetchLogPrune` is the explicit
-    // "prune now" path; it still records the prune so the automatic schedule stays honest.
+    // At most once a day or after 100 fetches. `forceFetchLogPrune` is the explicit "prune now"
+    // path; it still records the prune so the automatic schedule stays honest.
     if (options.forceFetchLogPrune || fetchLogSchedule.due(options.nowEpoch)) {
         const qint64 cutoff = options.fetchLogCutoffEpoch != 0
                                       ? options.fetchLogCutoffEpoch

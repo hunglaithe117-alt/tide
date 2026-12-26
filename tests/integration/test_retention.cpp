@@ -1,8 +1,5 @@
-// 08 §4 test 6 — retention honours the protection rules, 0 = unlimited, D-014's limit counting
-// and bounded per-batch emission (02 §6.1).
-//
-// Everything goes through StorageEngine: the service and the repositories run on the storage
-// thread, and no test names a sqlite3 type or links SQLite3 (T1.3 correction 2).
+// Retention: protection rules, 0 = unlimited, how the limit counts rows, and one signal per
+// committed batch.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -297,9 +294,9 @@ TEST_CASE("test_retention_keeps_starred_and_windowed_unread_rows_and_prunes_the_
 
     const qint64 feedId = createFeed(engine, QStringLiteral("k1"));
 
-    // A: unread, fetched 29 days ago, published oldest -> protected by 02 §6.1 rule 2.
-    // B: unread, fetched 31 days ago -> outside the window, eligible.
-    // C: read -> eligible. D: read -> eligible.
+    // A: unread, fetched 29 days ago, published oldest -> protected (recently fetched unread).
+    // B: unread, fetched 31 days ago -> eligible.
+    // C, D: read -> eligible.
     QVector<ArticleSpec> specs{
         ArticleSpec{kNow - 400, kNow - 29 * kDay, false, false},
         ArticleSpec{kNow - 300, kNow - 31 * kDay, false, false},
@@ -316,8 +313,8 @@ TEST_CASE("test_retention_keeps_starred_and_windowed_unread_rows_and_prunes_the_
     CHECK(report.batches == 1);
 
     const QVector<bool> exists = articlesExist(engine, ids);
-    // Total 4, limit 2: the two oldest eligible rows go, and A survives because it was fetched
-    // inside the protection window even though its published_at is the oldest.
+    // The two oldest eligible rows go; A survives because it was fetched inside the protection
+    // window.
     CHECK(exists.at(0));
     CHECK(!exists.at(1));
     CHECK(!exists.at(2));
@@ -336,7 +333,7 @@ TEST_CASE("test_retention_starred_row_with_old_publication_survives", "[retentio
     REQUIRE(started == std::nullopt);
 
     const qint64 feedId = createFeed(engine, QStringLiteral("k1"));
-    // 08 §4 test 6 — published two years ago, fetched today: the star alone protects it.
+    // Published two years ago, fetched today: the star alone protects it.
     QVector<ArticleSpec> specs{
         ArticleSpec{kNow - 4 * 365 * kDay, kNow - 60 * kDay, true, false},
         ArticleSpec{kNow - 3 * 365 * kDay, kNow - 60 * kDay, true, false},
@@ -362,10 +359,8 @@ TEST_CASE("test_retention_override_zero_keeps_every_row", "[retention]") {
     INFO(startDetail(started));
     REQUIRE(started == std::nullopt);
 
-    // 02 §6.1 — retention_override = 0 means unlimited, so even a per-feed default of 500
-    // cannot prune this feed.
-    // 600 rows against a 500 default: a feed that ignored the override would lose 100 rows, so
-    // the assertion below cannot pass vacuously.
+    // retention_override = 0 means unlimited. 600 rows against a default of 500, so ignoring the
+    // override would delete 100 rows.
     const qint64 feedId = createFeed(engine, QStringLiteral("k1"), 0);
     const QVector<ArticleSpec> specs = rows(600, kNow - kDay, std::nullopt);
     createArticles(engine, feedId, specs);
@@ -387,8 +382,8 @@ TEST_CASE("test_retention_limit_counts_protected_rows_and_never_deletes_them", "
     INFO(startDetail(started));
     REQUIRE(started == std::nullopt);
 
-    // D-014 case 1: 600 rows, the newest 150 starred, limit 500 -> exactly 100 deleted. The
-    // limit counts every surviving row of the feed, protected rows included.
+    // 600 rows, newest 150 starred, limit 500 -> exactly 100 deleted. The limit counts all rows,
+    // protected ones included.
     const qint64 feedId = createFeed(engine, QStringLiteral("k1"));
     const QVector<ArticleSpec> specs = rows(600, kNow - kDay, 150);
     const QVector<qint64> ids = createArticles(engine, feedId, specs);
@@ -403,7 +398,7 @@ TEST_CASE("test_retention_limit_counts_protected_rows_and_never_deletes_them", "
 
     const QVector<bool> exists = articlesExist(engine, ids);
     for (int index = 0; index < 150; ++index) {
-        CHECK(exists.at(index));  // starred rows survive regardless of age
+        CHECK(exists.at(index));
     }
     for (int index = 150; index < 500; ++index) {
         CHECK(exists.at(index));
@@ -412,7 +407,6 @@ TEST_CASE("test_retention_limit_counts_protected_rows_and_never_deletes_them", "
         CHECK(!exists.at(index));  // the 100 oldest non-starred rows
     }
 
-    // Running the pass again deletes nothing: retention is idempotent.
     const RetentionReport second = runRetention(engine, policy(500));
     CHECK(second.totalDeleted() == 0);
     CHECK(second.batches == 0);
@@ -429,8 +423,7 @@ TEST_CASE("test_retention_protected_rows_beyond_the_limit_delete_nothing", "[ret
     INFO(startDetail(started));
     REQUIRE(started == std::nullopt);
 
-    // D-014 case 2: 600 rows, the newest 550 starred (protected alone exceed 500) -> nothing is
-    // deleted, because deleting the 50 eligible rows could not bring the feed under its limit.
+    // 600 rows, newest 550 starred: protected rows alone exceed the limit, so nothing is deleted.
     const qint64 feedId = createFeed(engine, QStringLiteral("k1"));
     createArticles(engine, feedId, rows(600, kNow - kDay, 550));
 
@@ -468,8 +461,7 @@ TEST_CASE("test_retention_global_cap_limits_the_total_row_count", "[retention]")
     const QVector<qint64> firstIds = createArticles(engine, first, firstSpecs);
     const QVector<qint64> secondIds = createArticles(engine, second, secondSpecs);
 
-    // Feeds are unlimited per-feed (override 0); the global cap of 6 deletes the four oldest
-    // eligible rows across both feeds.
+    // Per-feed unlimited; the global cap of 6 deletes the four oldest eligible rows.
     const RetentionReport report = runRetention(engine, policy(500, 6));
     CHECK(report.error.isEmpty());
     CHECK(report.totalDeleted() == 4);
@@ -528,7 +520,7 @@ TEST_CASE("test_retention_run_on_a_never_started_engine_resolves_with_an_error",
           "[retention]") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
-    // start() is never called: there is no storage thread to run the plan on.
+    // start() is never called, so there is no storage thread.
     StorageEngine engine(dir.filePath(QStringLiteral("tide.db")));
     RetentionService service(engine);
 
@@ -560,14 +552,13 @@ TEST_CASE("test_retention_dry_run_reports_candidates_without_deleting", "[retent
     CHECK(preview.feeds.constFirst().feedId == feedId);
     CHECK(preview.feeds.constFirst().candidateCount == 100);
 
-    // A preview is a read: the rows are still there.
     CHECK(countFeed(engine, feedId) == 600);
     engine.close();
 }
 
 TEST_CASE("test_retention_dry_run_reports_the_global_cap_as_well", "[retention]") {
-    // The preferences preview has to show both passes (02 §6.1); reporting only per-feed
-    // candidates would promise the user a number the run then exceeds.
+    // The preview must cover both the per-feed and global passes, or it understates what gets
+    // deleted.
     testApplication();
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
@@ -595,9 +586,8 @@ TEST_CASE("test_retention_dry_run_reports_the_global_cap_as_well", "[retention]"
 
 TEST_CASE("test_retention_dry_run_global_count_counts_rows_the_per_feed_pass_leaves",
           "[retention]") {
-    // run() prunes per feed and then re-counts for the global cap. A preview that summed the raw
-    // totals would report 6 here (10 rows against a cap of 4) while the run deletes nothing more:
-    // 2 rows survive per feed, exactly the cap.
+    // The global count must be taken after per-feed pruning. Summing raw totals would report 6
+    // here (10 rows, cap 4), but only 2 rows per feed survive, which is exactly the cap.
     testApplication();
     QTemporaryDir dir;
     REQUIRE(dir.isValid());

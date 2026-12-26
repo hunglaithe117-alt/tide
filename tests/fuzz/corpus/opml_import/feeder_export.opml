@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head><title>Feeder export</title></head>
+  <body>
+    <outline text="Uncategorised" title="Uncategorised" type="rss" xmlUrl="https://root.example/feed" htmlUrl="https://root.example/"/>
+    <outline text="Tin tức" title="Tin tức">
+      <outline text="Công nghệ" title="Công nghệ">
+        <outline text="日本語" title="日本語">
+          <outline text="Deep feed" title="Deep feed" type="rss" xmlUrl="https://deep.example/rss" htmlUrl="https://deep.example/"/>
+        </outline>
+        <outline text="My name for it" title="Publisher &amp; Co" type="rss" xmlUrl="https://tech.example/rss?a=1&amp;b=2"/>
+      </outline>
+      <outline text="Báo" title="Báo" type="rss" xmlUrl="https://news.example/rss"/>
+    </outline>
+    <outline text="Empty folder" title="Empty folder"/>
+  </body>
+</opml>

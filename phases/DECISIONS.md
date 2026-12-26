@@ -308,3 +308,117 @@ exit 0; `cmake --build --preset conan-debug` exit 0; `ctest --preset conan-debug
 `tide_bundle` + `verify_bundle.sh` OK; bundle `--smoke` prints
 `{"smoke":"ok","schema_version":"1",...}`; `scripts/probe_link.sh` prints
 `qt=6.12.1 sqlite=3.55.0 libxml2=2.15.4 spdlog=1.17.0 fts5=1`.
+
+## D-019 — Tide follows Feeder's functions and layout; paid features are included · accepted 2026-12-25 (user)
+
+The user stated that Tide replaces the paid app Feeder, should match its functions and UI/UX, and
+should also include what Feeder sells through its upgrade screen.
+
+- `docs/design/09-feeder-parity-and-ui-reference.md` is the layout reference. It amends `05 §1`: an
+  icon rail plus a drill-down list replaces the permanent source-list sidebar. Models, delegates,
+  undo, accessibility and performance rules of `05` stay.
+- New tasks: T5.8 (CSV export, search alerts), T7.9 (email and Telegram targets), T7.10 (iCalendar
+  adapter), T7.11 (AI rule condition, suggested selectors), T7.12 (local MCP server). T7.6 also
+  writes JSON Feed and an embeddable page.
+- Schema v1 and `docs/schema.sql` are unchanged. `002_feeder_parity.sql` widens the outbox kinds
+  and adds `saved_search.notify` and `publish_target.json_feed`. `--smoke` now applies every
+  compiled-in migration and reports version 2. Calendar feeds are recognised by their content, so
+  `feed.source_kind` needs no new value.
+- Tide keeps its own name, icons and artwork.
+
+## D-020 — ThreadSanitizer and `QFuture::then` · accepted 2026-12-25
+
+Homebrew's QtCore is not instrumented, so TSan cannot see the mutex inside `QFuture`. From phase 2
+on, services chain continuations, and TSan reports the hand-over of every continuation from the
+thread that calls `then()` to the thread that finishes the future.
+
+- `tests/tsan.supp` has one rule, `race:QFuture<*>::then<`. It matches the storing side only. The
+  `conan-tsan` test preset applies it.
+- A small program with a deliberate race between a continuation's body and another thread is still
+  reported with the rule active, so the rule does not hide races in our own code.
+- Rejected: building an instrumented Qt (hours on this machine, and a second Qt to maintain), and
+  suppressing `libQtCore` as a whole, which would hide real races.
+- D-017 stands: payloads between our own threads still travel in mutex-guarded state.
+
+## D-021 — Minimum macOS target (`15.0`) and distribution signing blocker · accepted 2026-12-25
+
+- `CMakeLists.txt` (`CMAKE_OSX_DEPLOYMENT_TARGET "15.0"`) and `cmake/Info.plist.in`
+  (`LSMinimumSystemVersion`) are pinned to **macOS 15.0** because Homebrew Qt 6.12.1 bottles
+  (adopted in D-018, commit `669fea6`) require macOS 15.0 or newer. Keep `conan/macos.profile`
+  in sync.
+- **External release blocker (unsigned build):** this environment has no Apple Developer ID
+  Application certificate or notarization credentials (`notarytool`). `tide_bundle` therefore
+  produces an **ad-hoc signed** `Tide.app` suitable for local testing and `verify_bundle.sh`,
+  but not for Gatekeeper distribution or notarized `.dmg` release. Full signing/notarization
+  remains an external step once Developer ID credentials are supplied.
+
+## D-022 — A migration is never edited once a database has applied it · accepted 2026-12-25
+
+`003_perf_indexes.sql` was edited after it had run on a database, which was then recorded as
+version 3 without `idx_article_page_cover`. The list queries name that index with `INDEXED BY`,
+so no posts loaded. `004_repair_perf_indexes.sql` repairs such databases. Any schema change,
+indexes included, goes in a new numbered file.
+
+## D-023 — Relevance is ranked among the newest 5,000 matches · accepted 2026-12-25
+
+`bm25()` costs the same for every match, so a word found in most of a large library cannot be
+ranked within the 30 ms budget (`architecture.md §6`). Sorting by relevance therefore judges the
+newest 5,000 posts that match and pass the filters (`storage::kRankedMatches`), which is still
+2.5 times the 2,000 results relevance paging can reach (`02 §5.3`). A search with fewer matches
+is unaffected, and sorting by date is never cut short. **What this gives up:** for a very common
+word, an old post that would have ranked first is not listed by relevance.
+
+Measured on the 100,000-article library the budget names (500 feeds, Apple M2): warm queries
+fell from 42–51 ms to 9–32 ms for the broad ones, and p95 over 50 queries from 71.9 ms to
+56.8–62.2 ms. **The budget is still missed**: p95 is set by the first pass, run with SQLite's
+page cache empty (35–100 ms per query), and "market update" and "design is:unread" stay near
+30 ms when warm. The generator draws from ten topic words, so five of the ten queries match
+most of the library; a real one is likely to be more selective, but that has not been measured.
+
+**2026-12-26:** the ranked search now walks the index once, not twice, with the same rows in the
+same order. With the data cached p95 is 21.9 ms on 100,000 posts, inside the budget, and 39 ms on
+200,000; straight after generating the data it reads 39.7 and 53.8 ms.
+
+## D-026 — Search ranks with Tide's own `tide_rank`, ordered as bm25 · accepted 2026-12-26
+
+`bm25()` counts every match of each term to weigh how rare it is. With one term or phrase that
+weight is the same for every row, so it cannot change the order, yet on 200,000 posts the count
+cost about 15 ms for a common phrase. `storage/search_rank.cpp` follows SQLite's `bm25()` and
+takes the weight as 1 in that case; with two or more phrases the value is bm25's own
+(`search_query_fts` compares both). Every connection registers it when opened, so the query does
+not run in a plain `sqlite3` shell. p95 at 200,000 posts: 39 to 35 ms.
+
+## D-024 — The sync password is kept, in the Keychain only · accepted 2026-12-25
+
+Task T7.8 asks for "Sync now" and a fresh sign-in after a 401. Both need the password, which was
+not kept before. It is now stored in the macOS Keychain (`sync.password`), never in SQLite,
+settings files or logs, and removed on disconnect. Sync accepts `http://` only for loopback
+addresses; everything else must be `https://`.
+
+## D-025 — TSan rules may name the payload types Qt hands across threads · accepted 2026-12-25
+
+Extends D-020. A result struct built on the storage or a pool thread and read on another is ordered
+by a lock inside QtCore, which TSan cannot see. `tests/tsan.supp` names those types' own special
+members (and a few single hand-over functions), each added after reading its report. **Cost:** a
+real race on one of those members would be hidden, and every new cross-thread result type will
+need a line. A suite-wide report after adding one is read, not suppressed by default.
+
+## D-027 — Owner's answers on two targets and the M1 gate · accepted 2026-12-26
+
+In the owner's words: "Accept all three: count 100,000 posts, the middle memory run, and pass the
+unsigned milestone."
+
+- The 30 ms search budget applies to 100,000 posts (`architecture.md §6`). 200,000 is still
+  measured and reported; `08 §5` is pinned and left as written.
+- T2.1's 20 MB limit holds if the middle of three runs holds it.
+- An ad-hoc signed build passes M1's bundle gate until there is a Developer ID. This changes
+  nothing for release: T8.4 still needs signing and notarization.
+
+## D-028 — A silent HTTP/2 request is retried over HTTP/1.1 · accepted 2026-12-26
+
+Two feeds in the owner's export never answered: their IPv6 address is dead from the owner's
+network, and Qt 6.12 does not fall back to IPv4 on an HTTP/2 connection, while over HTTP/1.1 it
+does. A GET offered HTTP/2 that times out with nothing received is retried once without it,
+redirects included, and the host that then answers keeps to HTTP/1.1 until Tide quits. **Cost:**
+about 15 s more on the first fetch from such a host, and a server that is simply down is tried
+twice within the same 30 s deadline.

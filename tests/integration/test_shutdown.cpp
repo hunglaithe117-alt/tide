@@ -1,6 +1,5 @@
-// 02 §4.1 — shutdown order (T1.4 correction 3): accepted Interactive work finishes, queued
-// Background work is canceled rather than run, later submits are canceled, close() is
-// idempotent, and the truncating checkpoint leaves no WAL behind.
+// Shutdown order: accepted Interactive work finishes, queued Background work and later submits
+// are canceled, close() is idempotent, and no WAL is left behind.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -29,8 +28,7 @@ using tide::storage::StorageSignals;
 
 namespace {
 
-// See test_two_lane.cpp: one process-wide application object, created on first use, so a
-// queued signal can be delivered without an event loop of Catch2's own.
+// One application object per process (see test_two_lane.cpp), needed to deliver queued signals.
 QCoreApplication* testApplication() {
     if (QCoreApplication::instance() == nullptr) {
         static int argumentCount = 1;
@@ -84,8 +82,7 @@ TEST_CASE("test_shutdown_runs_queued_interactive_and_drops_background", "[shutdo
     REQUIRE(storageSignals != nullptr);
     QSignalSpy insertedSpy(storageSignals, &StorageSignals::articlesInserted);
 
-    // A command already executing is not preemptible: it holds the thread for a moment while
-    // the two commands below queue up behind it.
+    // A running command cannot be preempted; it holds the thread while the next two queue up.
     auto sleeperEntered = std::make_shared<std::atomic<bool>>(false);
     auto sleeper = engine.submit(StoragePriority::Interactive,
                                  [sleeperEntered](StorageContext&) {
@@ -111,8 +108,8 @@ TEST_CASE("test_shutdown_runs_queued_interactive_and_drops_background", "[shutdo
                                         context.deltas.inserted({1});
                                         return 0;
                                     });
-    // Posted work falls due while close() is waiting for the sleeper; it must be dropped rather
-    // than promoted into the Interactive lane the shutdown drain runs.
+    // Falls due while close() waits for the sleeper; it must be dropped, not moved into the
+    // Interactive lane being drained.
     engine.postAfter(StoragePriority::Interactive, std::chrono::milliseconds(50),
                      [postedRan](StorageContext&) { *postedRan = true; });
     engine.addCancelHook([hookRan] { *hookRan = true; });
@@ -124,8 +121,7 @@ TEST_CASE("test_shutdown_runs_queued_interactive_and_drops_background", "[shutdo
     CHECK_FALSE(postedRan->load());
     CHECK(hookRan->load());
     CHECK_FALSE(interactive.isCanceled());
-    // Dropping the queued Background command destroys its promise, which cancels the future
-    // (T1.4 correction 3).
+    // Dropping the queued command destroys its promise, which cancels the future.
     CHECK(background.isCanceled());
 
     sleeper.waitForFinished();
@@ -144,7 +140,7 @@ TEST_CASE("test_shutdown_submit_after_close_is_canceled", "[shutdown]") {
     engine.close();
     CHECK(engine.storageSignals() == nullptr);
 
-    // 02 §4.1 — a submit() after close() is never enqueued and never touches the closed handle.
+    // A submit() after close() is never enqueued.
     auto ran = std::make_shared<std::atomic<int>>(0);
     auto future = engine.submit(StoragePriority::Interactive, [ran](StorageContext&) {
         ++*ran;
@@ -191,8 +187,7 @@ TEST_CASE("test_shutdown_checkpoint_leaves_no_wal_file", "[shutdown]") {
     INFO(startDetail(started));
     REQUIRE(started == std::nullopt);
 
-    // A migration is the smallest real write available through the engine, and it is enough to
-    // make SQLite create the WAL file.
+    // A migration is the smallest real write available, enough to create the WAL file.
     auto migrated = engine.submit(StoragePriority::Interactive, [](StorageContext& context) {
         return MigrationRunner(tide::storage::defaultMigrations()).run(context.db);
     });
@@ -204,8 +199,7 @@ TEST_CASE("test_shutdown_checkpoint_leaves_no_wal_file", "[shutdown]") {
     REQUIRE(migrationResult == std::nullopt);
     REQUIRE(QFile::exists(path + QStringLiteral("-wal")));
 
-    // 02 §4.1 / 02 §6.3 — shutdown truncates the log before closing, so the next start opens an
-    // empty one and a backup's read transaction cannot leave it behind.
+    // Shutdown truncates the WAL so the next start opens an empty one.
     engine.close();
 
     CHECK_FALSE(QFile::exists(path + QStringLiteral("-wal")));

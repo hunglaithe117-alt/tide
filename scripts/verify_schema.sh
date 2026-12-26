@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T0.3 — prove the frozen schema applies and behaves as specified.
+# Proves the schema applies and behaves as specified.
 #
 # Checks, in order:
 #   1. the migration body is byte-identical to docs/schema.sql below its header
@@ -32,7 +32,7 @@ ok "migration body identical to docs/schema.sql"
 # Both pragmas are per-connection, and both are load-bearing here:
 #   foreign_keys   — the cascade checks prove ON DELETE CASCADE actually fires
 #   trusted_schema — Apple's sqlite3 defaults it OFF, and the article_fts triggers are then
-#                    rejected with "unsafe use of virtual table" (01 §3.3 asserts it at startup)
+#                    rejected with "unsafe use of virtual table" (the app checks it at startup)
 run() {
   sqlite3 -bail -cmd "PRAGMA foreign_keys = ON;" -cmd "PRAGMA trusted_schema = ON;" "$DB" "$@"
 }
@@ -42,7 +42,7 @@ expect_fail() {
   echo "$out"
 }
 
-# 2 — fresh-DB pragma, then the 02 §3.1 set (auto_vacuum first, before any table)
+# 2 — fresh-DB pragma, then the app's pragma set (auto_vacuum first, before any table)
 run "PRAGMA auto_vacuum = INCREMENTAL;"
 run "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;
      PRAGMA trusted_schema = ON; PRAGMA temp_store = MEMORY;

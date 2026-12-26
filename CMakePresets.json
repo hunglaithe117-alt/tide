@@ -5,10 +5,9 @@
     {
       "name": "base",
       "hidden": true,
-      "generator": "Unix Makefiles",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "TIDE_QT_PREFIX": "/opt/homebrew/opt/qt"
       }
     },
@@ -16,7 +15,7 @@
       "name": "conan-debug",
       "inherits": "base",
       "displayName": "Debug (Conan deps, Homebrew Qt)",
-      "description": "conan install . -of build -s build_type=Debug --build=missing",
+      "description": "conan install . -pr:h conan/macos.profile -of build -s build_type=Debug --build=missing",
       "binaryDir": "${sourceDir}/build/Debug",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Debug/generators/conan_toolchain.cmake",
@@ -27,7 +26,7 @@
       "name": "conan-release",
       "inherits": "base",
       "displayName": "Release (Conan deps, Homebrew Qt)",
-      "description": "conan install . -of build -s build_type=Release --build=missing",
+      "description": "conan install . -pr:h conan/macos.profile -of build -s build_type=Release --build=missing",
       "binaryDir": "${sourceDir}/build/Release",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Release/generators/conan_toolchain.cmake",
@@ -38,7 +37,7 @@
       "name": "conan-asan",
       "inherits": "base",
       "displayName": "ASan+UBSan",
-      "description": "conan install . -of build/Asan -s build_type=Debug --build=missing",
+      "description": "conan install . -pr:h conan/macos.profile -of build/Asan -s build_type=Debug --build=missing",
       "binaryDir": "${sourceDir}/build/Asan",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Asan/Debug/generators/conan_toolchain.cmake",
@@ -52,7 +51,7 @@
       "name": "conan-tsan",
       "inherits": "base",
       "displayName": "TSan",
-      "description": "conan install . -of build/Tsan -s build_type=Debug --build=missing",
+      "description": "conan install . -pr:h conan/macos.profile -of build/Tsan -s build_type=Debug --build=missing",
       "binaryDir": "${sourceDir}/build/Tsan",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/Tsan/Debug/generators/conan_toolchain.cmake",
@@ -63,10 +62,43 @@
       }
     },
     {
+      "name": "linux-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    },
+    {
+      "name": "linux-debug",
+      "inherits": "linux-base",
+      "displayName": "Linux Debug (Conan deps, system Qt 6)",
+      "description": "conan install . -pr:h conan/linux.profile -of build/LinuxDebug -s build_type=Debug --build=missing",
+      "binaryDir": "${sourceDir}/build/LinuxDebug",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/LinuxDebug/Debug/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "linux-release",
+      "inherits": "linux-base",
+      "displayName": "Linux Release (Conan deps, system Qt 6)",
+      "description": "conan install . -pr:h conan/linux.profile -of build/LinuxRelease -s build_type=Release --build=missing",
+      "binaryDir": "${sourceDir}/build/LinuxRelease",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/LinuxRelease/Release/generators/conan_toolchain.cmake",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
       "name": "fuzz",
       "inherits": "base",
-      "displayName": "libFuzzer (Homebrew LLVM, D-011)",
-      "description": "conan install . -of build/Fuzz -s build_type=Debug --build=missing; needs Homebrew llvm + lld (brew install llvm lld)",
+      "displayName": "libFuzzer (Homebrew LLVM)",
+      "description": "conan install . -pr:h conan/macos.profile -of build/Fuzz -s build_type=Debug --build=missing; needs Homebrew llvm + lld (brew install llvm lld)",
       "binaryDir": "${sourceDir}/build/Fuzz",
       "cacheVariables": {
         "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
@@ -82,36 +114,45 @@
     }
   ],
   "buildPresets": [
-    { "name": "conan-debug", "configurePreset": "conan-debug", "jobs": 8 },
-    { "name": "conan-release", "configurePreset": "conan-release", "jobs": 8 },
-    { "name": "conan-asan", "configurePreset": "conan-asan", "jobs": 8 },
-    { "name": "conan-tsan", "configurePreset": "conan-tsan", "jobs": 8 },
-    { "name": "fuzz", "configurePreset": "fuzz", "jobs": 8 }
+    { "name": "conan-debug", "configurePreset": "conan-debug" },
+    { "name": "conan-release", "configurePreset": "conan-release" },
+    { "name": "conan-asan", "configurePreset": "conan-asan" },
+    { "name": "conan-tsan", "configurePreset": "conan-tsan" },
+    { "name": "fuzz", "configurePreset": "fuzz" },
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "configurePreset": "linux-release" }
   ],
   "testPresets": [
     {
       "name": "conan-debug",
       "configurePreset": "conan-debug",
-      "output": { "outputOnFailure": true },
-      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "conan-release",
       "configurePreset": "conan-release",
-      "output": { "outputOnFailure": true },
-      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "conan-asan",
       "configurePreset": "conan-asan",
-      "output": { "outputOnFailure": true },
-      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+      "output": { "outputOnFailure": true }
     },
     {
       "name": "conan-tsan",
       "configurePreset": "conan-tsan",
-      "output": { "outputOnFailure": true },
-      "environment": { "QT_QPA_PLATFORM": "offscreen" }
+      "environment": { "TSAN_OPTIONS": "suppressions=${sourceDir}/tests/tsan.supp" },
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "linux-debug",
+      "configurePreset": "linux-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release",
+      "output": { "outputOnFailure": true }
     }
   ]
 }

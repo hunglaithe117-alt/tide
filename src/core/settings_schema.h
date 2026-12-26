@@ -1,9 +1,5 @@
-// The compiled-in settings schema (05 §7.2).
-//
-// Every portable preference has exactly one row here: its key, its JSON-typed value, its
-// default and, where the spec gives one, its range. SettingsStore (T1.5) persists and
-// broadcasts changes; this header is the single source of truth for what a valid key and
-// value are, so the preference dialog, the OPML import and the config validator cannot drift.
+// The compiled-in settings schema: one row per setting with its key, type, default and optional
+// range. This is the single source of truth for which keys and values are valid.
 #pragma once
 
 #include <QString>
@@ -15,9 +11,8 @@
 
 namespace tide::core {
 
-// The value domain of a setting. Int and Double are distinct because 05 §7.2's ranges are
-// expressed per type ("int (12–28)" vs "double (1.2–2.0)"), and a JSON round trip must not
-// turn 15 into 15.0 and back into an out-of-range value.
+// Int and Double are distinct because ranges are expressed per type, and a JSON round trip must
+// not turn 15 into 15.0.
 enum class SettingType : int {
     Bool = 0,
     Int,
@@ -41,8 +36,8 @@ struct SettingSpec {
     QStringList allowedValues;          // Enum only; empty means "the value set is still open".
 };
 
-// A shortcut's compiled-in binding (05 §6): the command id that forms the `shortcuts.<id>`
-// key and the portable QKeySequence text that is its default. Empty text means unbound.
+// A shortcut's compiled-in binding: the command id that forms the `shortcuts.<id>` key and the
+// portable QKeySequence text that is its default. Empty text means unbound.
 struct ShortcutDefault {
     QString commandId;
     QString sequence;
@@ -60,8 +55,7 @@ class SettingsSchema {
 public:
     SettingsSchema() = delete;
 
-    // All rows, in 05 §7.2 table order, followed by `reading.mark_duplicates_read` and the
-    // `shortcuts.*` rows.
+    // All rows, including the `shortcuts.*` rows.
     static const QVector<SettingSpec>& specs();
 
     // Returns nullptr for an unknown key.
@@ -72,12 +66,12 @@ public:
     // The default for `key`, or an invalid QVariant for an unknown key.
     static QVariant defaultValue(const QString& key);
 
-    // Checks `candidate` against the row's type, range and allowed values. A value of the
-    // wrong type (say a QString for an Int row) is accepted when it parses exactly, because
-    // the `setting` table stores JSON-encoded text (05 §7.2).
+    // Checks `candidate` against the row's type, range and allowed values. A value of the wrong
+    // type (say a QString for an Int row) is accepted when it parses exactly, because the `setting`
+    // table stores text.
     static SettingValidation validate(const QString& key, const QVariant& candidate);
 
-    // The compiled-in command ids and their default key sequences (05 §6).
+    // The compiled-in command ids and their default key sequences.
     static const QVector<ShortcutDefault>& shortcutDefaults();
 
     // `shortcuts.` + commandId.

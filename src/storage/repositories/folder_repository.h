@@ -1,8 +1,8 @@
-// The `folder` table and the descendant walk (02 §5.1, 05 §2).
+// The `folder` table and the descendant walk.
 //
 // Folders form a tree through parent_id with ON DELETE CASCADE, and the schema refuses a
-// self-parent and a duplicate name inside one parent. The repository does not re-implement those
-// rules: it issues the statement and reports the constraint the database raised.
+// self-parent and a duplicate name inside one parent. The repository does not re-implement
+// those rules: it issues the statement and reports the constraint the database raised.
 #pragma once
 
 #include <QVector>
@@ -22,8 +22,8 @@ public:
 
     std::optional<StorageError> rename(qint64 folderId, const QString& name);
 
-    // `parentId` nullopt moves the folder to the root. The caller enforces the depth cap when it
-    // reparents (05 §2); this only writes the column.
+    // `parentId` nullopt moves the folder to the root. The caller enforces the depth cap when
+    // it reparents; this only writes the column.
     std::optional<StorageError> move(qint64 folderId, std::optional<qint64> parentId,
                                      int position);
 

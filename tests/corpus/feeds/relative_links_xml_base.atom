@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://base.example/blog/">
+  <title>Bases</title>
+  <link href="index.html"/>
+  <entry xml:base="2024/">
+    <id>urn:base:1</id>
+    <title>Three levels</title>
+    <link href="post.html"/>
+    <link rel="enclosure" href="../media/a.mp3" type="audio/mpeg" xml:base="files/"/>
+    <updated>2024-01-03T00:00:00Z</updated>
+    <content type="xhtml" xml:base="assets/"><div xmlns="http://www.w3.org/1999/xhtml"><a href="page.html">p</a><img src="/root.png"/><span xml:base="deep/"><a href="x.html">x</a></span><a href="after.html">a</a><a href="#note">n</a></div></content>
+  </entry>
+  <entry>
+    <id>urn:base:2</id>
+    <title>Back to the feed base</title>
+    <link href="other.html"/>
+    <updated>2024-01-02T00:00:00Z</updated>
+  </entry>
+  <entry xml:base="file:///etc/">
+    <id>urn:base:3</id>
+    <title>Hostile base</title>
+    <link href="passwd"/>
+    <updated>2024-01-01T00:00:00Z</updated>
+  </entry>
+</feed>

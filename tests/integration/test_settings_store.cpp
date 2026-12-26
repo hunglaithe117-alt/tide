@@ -1,5 +1,4 @@
-// 05 §7.2 — SettingsStore: defaults before a load, persisted values after it, validation on
-// write, live signals, and asynchronous persistence through StorageEngine (T1.5).
+// SettingsStore: defaults, persistence, validation, change signals and async writes.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
@@ -48,8 +47,7 @@ std::string startDetail(const std::optional<tide::storage::StorageError>& error)
     return error.has_value() ? error->message.toStdString() : std::string{"<started>"};
 }
 
-// The storage engine opens a file; it does not migrate one (that is the startup path's job), so
-// the test creates a migrated database first and then lets the engine open it.
+// The engine does not migrate, so create a migrated database first.
 QString migratedDatabase(const QTemporaryDir& dir) {
     const QString path = dir.filePath(QStringLiteral("tide.db"));
     tide::storage::StorageError error;
@@ -81,7 +79,6 @@ TEST_CASE("test_settings_store_serves_schema_defaults_before_anything_is_persist
     CHECK(store.value(QStringLiteral("reading.theme")).toString() == QStringLiteral("system"));
     CHECK(store.value(QStringLiteral("reading.line_height")).toDouble() == 1.55);
     CHECK(store.value(QStringLiteral("shortcuts.mark_read")).toString() == QStringLiteral("m"));
-    // Every compiled-in key is present, including shortcuts the dialog has not touched.
     CHECK(store.keys().size() == tide::core::SettingsSchema::specs().size());
     CHECK(store.contains(QStringLiteral("reading.font_size_px")));
     CHECK(!store.contains(QStringLiteral("no.such.setting")));
@@ -109,14 +106,13 @@ TEST_CASE("test_settings_store_persists_a_change_and_announces_it", "[settings_s
     CHECK(arguments.at(0).toString() == QStringLiteral("reading.font_size_px"));
     CHECK(arguments.at(1).toInt() == 22);
 
-    // The write is queued on the storage lane; the next store to load must see it.
+    // The write is queued; the next store to load must see it.
     store.waitForPendingWrites();
     CHECK(store.lastError().isEmpty());
 
     SettingsStore reopened(engine);
     REQUIRE(reopened.load());
     CHECK(reopened.value(QStringLiteral("reading.font_size_px")).toInt() == 22);
-    // Everything else still comes from the schema defaults.
     CHECK(reopened.value(QStringLiteral("reading.theme")).toString() == QStringLiteral("system"));
     engine.close();
 }
@@ -135,7 +131,7 @@ TEST_CASE("test_settings_store_rejects_an_out_of_range_value_without_persisting_
     REQUIRE(store.load());
     QSignalSpy changed(&store, &SettingsStore::settingChanged);
 
-    // 05 §7.2 — reading.font_size_px is 12..28.
+    // reading.font_size_px is 12..28.
     CHECK(!store.set(QStringLiteral("reading.font_size_px"), 99));
     CHECK(store.value(QStringLiteral("reading.font_size_px")).toInt() == 15);
     CHECK(changed.count() == 0);
@@ -170,7 +166,7 @@ TEST_CASE("test_settings_store_falls_back_to_the_default_for_a_corrupt_persisted
     REQUIRE(written.result() == std::nullopt);
 
     SettingsStore store(engine);
-    // A corrupted row is a reported problem, not a failed load: the app still starts.
+    // A corrupted row is reported but does not fail the load.
     CHECK(store.load());
     CHECK(store.value(QStringLiteral("reading.font_size_px")).toInt() == 15);
     CHECK(!store.lastError().isEmpty());
@@ -191,9 +187,8 @@ TEST_CASE("test_settings_store_reentrant_set_from_a_change_handler_keeps_the_rea
     SettingsStore store(engine);
     REQUIRE(store.load());
 
-    // A rejected write is the only path that reverts a value, and the revert is emitted from
-    // inside the pending-write pass. Dropping the table makes every write fail while leaving the
-    // store's schema and cache intact.
+    // Only a rejected write reverts a value. Dropping the table makes every write fail while the
+    // store's cache stays intact.
     auto dropped = engine.submit(StoragePriority::Interactive, [](StorageContext& context) {
         Statement statement(context.db, "DROP TABLE setting;", "test drop setting");
         if (auto failure = statement.failure()) {
@@ -205,9 +200,8 @@ TEST_CASE("test_settings_store_reentrant_set_from_a_change_handler_keeps_the_rea
     dropped.waitForFinished();
     REQUIRE(dropped.result() == std::nullopt);
 
-    // set() reaps eagerly, so the lane is held until all three writes are queued: the pass below
-    // must then process three finished entries, which is the state that lets a re-entrant set()
-    // shrink the vector under the loop.
+    // Hold the lane until all three writes are queued, so one reap pass sees three finished
+    // entries. That lets a re-entrant set() shrink the vector under the loop.
     std::promise<void> releaseWrites;
     const std::shared_future<void> gate = releaseWrites.get_future().share();
     auto blocker = engine.submit(StoragePriority::Interactive, [gate](StorageContext&) {
@@ -222,16 +216,14 @@ TEST_CASE("test_settings_store_reentrant_set_from_a_change_handler_keeps_the_rea
     releaseWrites.set_value();
     blocker.waitForFinished();
 
-    // A command behind them on the same lane guarantees the three writes have completed, so the
-    // pass below sees three finished entries and the handler re-enters on the first emission.
+    // A command queued behind the writes guarantees they have completed.
     auto barrier = engine.submit(StoragePriority::Interactive, [](StorageContext&) { return 0; });
     barrier.waitForFinished();
 
     bool reentered = false;
     QObject::connect(&store, &SettingsStore::settingChanged,
                      [&store, &reentered](const QString& key, const QVariant& value) {
-                         // The revert of font_size_px is emitted by the reaper; a set() from this
-                         // slot is the re-entrancy the pending list has to survive.
+                         // Calling set() from the revert signal is the re-entrancy being tested.
                          if (reentered || key != QStringLiteral("reading.font_size_px") ||
                              value.toInt() != 15) {
                              return;
@@ -243,11 +235,55 @@ TEST_CASE("test_settings_store_reentrant_set_from_a_change_handler_keeps_the_rea
     store.waitForPendingWrites();
 
     CHECK(reentered);
-    // Every rejected write reverted its key, including the one the re-entrant slot queued.
     CHECK(store.value(QStringLiteral("reading.font_size_px")).toInt() == 15);
     CHECK(store.value(QStringLiteral("reading.line_height")).toDouble() == 1.55);
     CHECK(store.value(QStringLiteral("reading.theme")).toString() == QStringLiteral("system"));
     CHECK(store.value(QStringLiteral("reading.max_width_px")).toInt() == 720);
     CHECK(!store.lastError().isEmpty());
+    engine.close();
+}
+
+TEST_CASE("test_settings_store_restores_the_value_the_database_holds_after_failed_writes",
+          "[settings_store]") {
+    testApplication();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    StorageEngine engine(migratedDatabase(dir));
+    REQUIRE(engine.start() == std::nullopt);
+    const QString key = QStringLiteral("reading.font_size_px");
+    SettingsStore store(engine);
+    REQUIRE(store.load());
+    REQUIRE(store.set(key, 18));
+    store.waitForPendingWrites();
+
+    const auto execute = [&engine](const char* sql) {
+        auto future = engine.submit(StoragePriority::Interactive, [sql](StorageContext& context) {
+            Statement statement(context.db, sql, "test trigger");
+            bool row = false;
+            return !statement.failure() && !statement.step(&row);
+        });
+        future.waitForFinished();
+        REQUIRE(future.result());
+    };
+    // Refuses the sizes 20 and 21 only.
+    execute("CREATE TRIGGER refuse BEFORE UPDATE ON setting WHEN new.value IN ('20', '21') "
+            "BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+    QSignalSpy failed(&store, &SettingsStore::persistenceFailed);
+    REQUIRE(store.set(key, 20));
+    REQUIRE(store.set(key, 21));
+    store.waitForPendingWrites();
+    CHECK(failed.size() == 2);
+    // Not 20: that value never reached the database either.
+    CHECK(store.value(key).toInt() == 18);
+
+    REQUIRE(store.set(key, 20));
+    REQUIRE(store.set(key, 22));
+    store.waitForPendingWrites();
+    CHECK(store.value(key).toInt() == 22);
+
+    SettingsStore reopened(engine);
+    REQUIRE(reopened.load());
+    CHECK(reopened.value(key).toInt() == 22);
     engine.close();
 }

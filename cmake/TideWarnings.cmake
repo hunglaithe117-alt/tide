@@ -1,4 +1,4 @@
-# First-party warning baseline (T0.2, extended per target in T1.1).
+# Warning baseline for first-party targets.
 #
 # -Wconversion is deliberate: size/count narrowing across sqlite3 (int) and Qt (qsizetype) is
 # the most common silent-truncation source in this codebase. Third-party headers are SYSTEM

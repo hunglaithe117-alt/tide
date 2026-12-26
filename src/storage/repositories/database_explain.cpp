@@ -1,9 +1,9 @@
-// Database::explain — the EXPLAIN QUERY PLAN entry point the plan tests use (02 §5).
+// Database::explain — the EXPLAIN QUERY PLAN entry point the plan tests use.
 //
 // It lives beside the repositories rather than in database.cpp because it binds values through
 // the same Statement class a repository executes with. A plan captured here therefore describes
-// the statement production runs, binds included (T1.5 correction 1); a second binding path in
-// database.cpp would be a second thing to keep in step.
+// the statement production runs, binds included; a second binding path in database.cpp would
+// be a second thing to keep in step.
 #include <QStringList>
 
 #include "storage/database.h"

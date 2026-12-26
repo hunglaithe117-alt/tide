@@ -1,5 +1,4 @@
-// 01 §6 sinks, format and level handling. One state object owns the sinks; every named logger
-// shares them, so a subsystem switch (`logger->set_level`) never changes where records go.
+// All named loggers share one set of sinks, so a per-subsystem level never changes the output.
 #include "core/log.h"
 
 #include <QDir>
@@ -21,13 +20,13 @@
 namespace tide::core {
 namespace {
 
-// 01 §6, verbatim: timestamp, level, thread, logger name, message.
+// Timestamp, level, thread, logger name, message.
 constexpr const char* kPattern = "[%Y-%m-%d %H:%M:%S.%e] [%l] [t:%t] [%n] %v";
 constexpr const char* kDefaultSubsystem = "app";
 constexpr const char* kInvalidUrl = "<invalid-url>";
 
-// 01 §6 subsystem names. They exist from init() on, so a level change reaches every subsystem
-// before its first record and `grep '\[net\]'` works on a log that has not seen network traffic.
+// Subsystem loggers exist from init() on, so a level change reaches every subsystem before its
+// first record.
 constexpr std::array<std::string_view, 9> kSubsystems = {
     "app", "net", "parse", "db", "sched", "rules", "sync", "ai", "ui",
 };
@@ -74,8 +73,8 @@ void setError(QString* error, const QString& message) {
     if (error != nullptr) *error = message;
 }
 
-// The record a URL becomes. Kept out of the logging call so this file's own lines never pass a
-// raw URL to a sink (the lint case in test_log_redaction.cpp scans for exactly that).
+// Builds the text logged for a URL. Kept out of the logging call so this file never passes a raw
+// URL to a sink (test_log_redaction.cpp scans for that).
 std::string urlRecord(std::string_view context, const QUrl& url) {
     const bool loggable = url.isValid() && !url.scheme().isEmpty();
     return std::string(context) + " url="
@@ -106,9 +105,14 @@ bool Logger::init(const LogConfig& config, QString* error) {
     }
     if (config.toStderr) sinks.push_back(std::make_shared<spdlog::sinks::stderr_sink_mt>());
     if (sinks.empty()) {
-        // No file and no requested mirror (or the file failed): stderr keeps startup failures
-        // visible instead of dropping them. Still never stdout (01 §4.2).
-        sinks.push_back(std::make_shared<spdlog::sinks::stderr_sink_mt>());
+        if (!opened || config.level != LogLevel::Off) {
+            // No file and no requested mirror (or the file failed): stderr keeps startup failures
+            // visible instead of dropping them. Never stdout.
+            sinks.push_back(std::make_shared<spdlog::sinks::stderr_sink_mt>());
+        } else {
+            // Explicitly silenced (e.g. --native-host / --mcp stdio protocols).
+            sinks.push_back(std::make_shared<spdlog::sinks::null_sink_mt>());
+        }
     }
 
     State& current = state();
@@ -124,18 +128,16 @@ bool Logger::init(const LogConfig& config, QString* error) {
         }
     }
     for (const auto& [name, logger] : current.loggers) {
-        // spdlog keeps the pattern on the sinks, so replacing them without reinstalling it here
-        // silently reverts a survivor to spdlog's default format (01 §6 mandates kPattern).
+        // spdlog keeps the pattern on the sinks, so replacing them without setting it again
+        // silently reverts an existing logger to spdlog's default format.
         logger->sinks() = current.sinks;
         logger->set_pattern(kPattern);
         logger->set_level(toSpdlog(current.level));
     }
 
-    // Modules that call spdlog::warn() without naming a subsystem (tide_storage, T1.6) write
-    // through this logger instead of spdlog's default stdout sink.
+    // Code that calls spdlog::warn() without naming a subsystem writes through this logger instead
+    // of spdlog's default stdout sink.
     spdlog::set_default_logger(current.loggers.at(std::string(kDefaultSubsystem)));
-    // The default logger may have been installed by someone else before this call; whatever it
-    // is, records it emits go to the sinks just installed, so it carries the same pattern.
     spdlog::default_logger()->set_pattern(kPattern);
 
     return opened;
@@ -205,12 +207,19 @@ LogLevel Logger::parseLevel(const QString& text, bool* ok) {
 }
 
 QString Logger::defaultLogDirectory() {
-    // 01 §6 fixes the default path; it is deliberately not QStandardPaths::AppDataLocation.
-    // TIDE_LOG_DIR redirects the file sink so a test can prove where the log went — the
-    // `--smoke` contract must not write into the real user log.
+    // Deliberately not QStandardPaths::AppDataLocation. TIDE_LOG_DIR redirects the file sink so a
+    // test can check where the log went without writing into the real user log.
     const QString override = qEnvironmentVariable("TIDE_LOG_DIR").trimmed();
     if (!override.isEmpty()) return override;
+#if defined(Q_OS_MACOS)
     return QDir(QDir::homePath()).filePath(QStringLiteral("Library/Logs/Tide"));
+#else
+    const QString xdgState = qEnvironmentVariable("XDG_STATE_HOME").trimmed();
+    const QString base =
+        xdgState.isEmpty() ? QDir(QDir::homePath()).filePath(QStringLiteral(".local/state"))
+                           : xdgState;
+    return QDir(base).filePath(QStringLiteral("Tide"));
+#endif
 }
 
 QString Logger::defaultLogFile() {

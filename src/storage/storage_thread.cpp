@@ -10,8 +10,8 @@
 namespace tide::storage {
 namespace {
 
-// 02 §4.1 — after this many consecutive Interactive commands, the next Background command runs
-// even if Interactive work is still queued. Without it, a sustained UI stream (scroll paging,
+// After this many consecutive Interactive commands, the next Background command runs even if
+// Interactive work is still queued. Without it, a sustained UI stream (scroll paging,
 // mark-all-read) starves ingest and retention for as long as the user is active.
 constexpr int kStarvationGuard = 8;
 
@@ -56,7 +56,7 @@ void StorageThread::run() {
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        // Created here, on the thread that will emit from it (T1.4 correction 2).
+        // Created here, on the thread that will emit from it.
         signals_ = std::make_unique<StorageSignals>();
         signalsPublished_ = signals_.get();
         ready_ = true;
@@ -174,8 +174,8 @@ void StorageThread::runLoop() {
         recordSampleLocked(elapsedMs);
         lock.unlock();
         // The caller's future is completed last: waitForFinished() and every continuation then
-        // observe the deltas and the recorded sample (02 §4.1). The lock is dropped because an
-        // inline continuation may call stats().
+        // observe the deltas and the recorded sample. The lock is dropped because an inline
+        // continuation may call stats().
         command->finish();
         command.reset();
         lock.lock();
@@ -186,7 +186,7 @@ std::unique_ptr<StorageCommand> StorageThread::takeNextLocked(
         std::unique_lock<std::mutex>& lock) {
     for (;;) {
         // Closing wins over promotion: a deferred command that fell due during close() must not
-        // be moved into a lane, where the Interactive drain would run it (T1.4 correction 1).
+        // be moved into a lane, where the Interactive drain would run it.
         if (closing_) {
             return nullptr;
         }
@@ -211,11 +211,10 @@ std::unique_ptr<StorageCommand> StorageThread::takeNextLocked(
             continue;
         }
 
-        // 02 §4.1 scheduling rule: Interactive drains first, with one Background command after
-        // eight consecutive Interactive ones so neither lane can starve the other. Only an
-        // Interactive command that displaced queued Background work counts towards the guard;
-        // with no Background lane there is nothing to starve, so the counter is reset instead of
-        // growing without bound.
+        // Interactive drains first, with one Background command after eight consecutive Interactive
+        // ones so neither lane can starve the other. Only an Interactive command that displaced
+        // queued Background work counts towards the guard; with no Background lane there is nothing
+        // to starve, so the counter is reset instead of growing without bound.
         if (haveInteractive && (!haveBackground || consecutiveInteractive_ < kStarvationGuard)) {
             consecutiveInteractive_ = haveBackground ? consecutiveInteractive_ + 1 : 0;
             std::unique_ptr<StorageCommand> command = std::move(interactive_.front());
@@ -303,9 +302,9 @@ void StorageThread::recordSampleLocked(qint64 elapsedMs) {
 }
 
 void StorageThread::shutdownSequence() {
-    // 1. Cancel hooks (T1.6's backup). They run on the storage thread because they may touch
-    //    the connection, and before the checkpoint because an open backup read transaction
-    //    makes a truncating checkpoint a no-op (02 §6.3, D-008).
+    // 1. Cancel hooks (e.g. the backup abort). They run on the storage thread because they may
+    //    touch the connection, and before the checkpoint because an open backup read transaction
+    //    makes a truncating checkpoint a no-op.
     std::vector<std::function<void()>> hooks;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -325,8 +324,8 @@ void StorageThread::shutdownSequence() {
     }
 
     // 2. Queued Background work is dropped, not run: destroying the command destroys its
-    //    QPromise before finish(), which cancels the caller's future (02 §4.1). Deferred work
-    //    is dropped too — a posted command must not run once close() has started.
+    //    QPromise before finish(), which cancels the caller's future. Deferred work is dropped
+    //    too — a posted command must not run once close() has started.
     std::deque<std::unique_ptr<StorageCommand>> dropped;
     std::multimap<std::chrono::steady_clock::time_point, std::unique_ptr<StorageCommand>>
             droppedDeferred;
@@ -368,7 +367,7 @@ void StorageThread::shutdownSequence() {
         return;
     }
 
-    // 4. Finalize every cached statement, 5. truncate the WAL, 6. close the handle (02 §4.1).
+    // 4. Finalize every cached statement, 5. truncate the WAL, 6. close the handle.
     if (const auto failure = database_->finalizeStatements(); failure.has_value()) {
         core::Logger::get("db")->warn("tide storage: finalizing statements before close failed: {}",
                                       failure->message.toStdString());

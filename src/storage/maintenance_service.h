@@ -1,7 +1,7 @@
-// Nightly maintenance: the fixed 02 §6.3 order and the 02 §6.2 fetch_log schedule (T1.6).
+// Nightly maintenance in a fixed order, plus the fetch_log prune schedule.
 //
-// D-008 fixes the order — article_fts integrity-check (rebuild on failure) → incremental_vacuum
-// → optimize → bounded backup → rotation — because a backup holds a read transaction for its
+// The order is article_fts integrity-check (rebuild on failure) → incremental_vacuum →
+// optimize → bounded backup → rotation, because a backup holds a read transaction for its
 // whole duration, which would make the vacuum and the shutdown checkpoint no-ops. The order is
 // the invariant; running runOnce() twice is safe and is asserted by the tests.
 //
@@ -22,8 +22,8 @@
 
 namespace tide::storage {
 
-// 02 §6.2 — prune when a day has passed since the last prune, or after 100 fetches, whichever
-// comes first. The counters are process state: a restart legitimately prunes once more, because
+// Prune when a day has passed since the last prune, or after 100 fetches, whichever comes
+// first. The counters are process state: a restart legitimately prunes once more, because
 // "at most once per day" is about not running the DELETE on every fetch.
 class FetchLogPruneSchedule {
 public:
@@ -44,7 +44,7 @@ private:
 struct MaintenanceOptions {
     qint64 nowEpoch = 0;                  // 0 => the clock at runOnce() time.
     bool forceFetchLogPrune = false;      // "prune now", e.g. the diagnostics dialog.
-    int fetchLogKeepPerFeed = 50;         // 02 §6.2.
+    int fetchLogKeepPerFeed = 50;
     qint64 fetchLogCutoffEpoch = 0;       // 0 => now - 30 days.
     bool runBackup = true;
 };
@@ -86,7 +86,7 @@ public:
     MaintenanceService(const MaintenanceService&) = delete;
     MaintenanceService& operator=(const MaintenanceService&) = delete;
 
-    // Called after every completed fetch; drives the "or every 100 fetches" half of 02 §6.2.
+    // Called after every completed fetch; drives the "or every 100 fetches" half of the schedule.
     // Safe from any thread.
     void noteFetchCompleted();
 

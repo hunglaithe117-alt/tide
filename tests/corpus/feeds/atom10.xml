@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="html">Atom &amp;amp; &lt;i&gt;friends&lt;/i&gt;</title>
+  <subtitle>All text types</subtitle>
+  <link rel="self" href="https://atom.example/feed"/>
+  <link href="https://atom.example/"/>
+  <icon>/favicon.ico</icon>
+  <author><name>Feed Author</name></author>
+  <id>urn:atom:feed</id>
+  <entry>
+    <id>urn:atom:1</id>
+    <title type="text">Use of &lt;T&gt; in C++</title>
+    <link rel="alternate" href="https://atom.example/1"/>
+    <link rel="enclosure" href="https://atom.example/1.mp3" type="audio/mpeg" length="77" title="Episode"/>
+    <published>2024-03-01T10:00:00.250Z</published>
+    <updated>2024-03-05T10:00:00Z</updated>
+    <summary>Plain summary</summary>
+    <content type="text">Line &lt;one&gt;
+
+Second paragraph</content>
+  </entry>
+  <entry>
+    <id>urn:atom:2</id>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">An <em>xhtml</em> title</div></title>
+    <link href="https://atom.example/2"/>
+    <author><name>Entry Author</name></author>
+    <updated>2024-02-01T10:00:00+07:00</updated>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Fish &amp; chips&#160;<b>now</b><br/></p><div/></div></content>
+  </entry>
+  <entry>
+    <id>urn:atom:3</id>
+    <title>Html content</title>
+    <link href="https://atom.example/3"/>
+    <updated>2024-01-01T10:00:00Z</updated>
+    <content type="html">&lt;p&gt;Hello&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>urn:atom:4</id>
+    <title>Summary only</title>
+    <updated>2023-01-01T10:00:00Z</updated>
+    <summary type="html">&lt;p&gt;From &amp;lt;summary&amp;gt;&lt;/p&gt;</summary>
+  </entry>
+</feed>

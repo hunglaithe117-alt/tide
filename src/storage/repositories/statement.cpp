@@ -2,7 +2,6 @@
 
 #include <utility>
 
-// tide_storage is the only target allowed to include this (01 §2).
 #include <sqlite3.h>
 
 namespace tide::storage {
@@ -77,7 +76,9 @@ std::optional<StorageError> Statement::bind(int index, const QString& value) {
         return bindNull(index);
     }
     const QByteArray utf8 = value.toUtf8();
-    if (sqlite3_bind_text(statement_, index, utf8.constData(), -1, SQLITE_TRANSIENT) != SQLITE_OK) {
+    if (sqlite3_bind_text(statement_, index, utf8.constData(), static_cast<int>(utf8.size()),
+                          SQLITE_TRANSIENT)
+        != SQLITE_OK) {
         return bindFailure("bind text");
     }
     return std::nullopt;

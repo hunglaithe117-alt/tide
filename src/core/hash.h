@@ -1,4 +1,4 @@
-// Cross-feed duplicate detection: the content hash stored in article.hash (02 §2.2).
+// Content hash used to detect duplicate articles across feeds.
 #pragma once
 
 #include <QString>

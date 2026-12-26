@@ -1,5 +1,4 @@
-// SettingsSchema rows and validation, checked against 05 §7.2's table values and 05 §6's
-// shortcut defaults.
+// SettingsSchema rows, validation and shortcut defaults.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QList>
@@ -88,8 +87,7 @@ TEST_CASE("test_settings_schema_int_range_bounds_the_value", "[settings_schema]"
     REQUIRE_FALSE(accepts(QStringLiteral("polling.default_interval_min"), 0));
     REQUIRE_FALSE(accepts(QStringLiteral("polling.default_interval_min"), 1441));
 
-    // "0 = unlimited" is a documented value, not a range violation; a negative retention limit
-    // is neither.
+    // 0 means unlimited; negative values are invalid.
     REQUIRE(accepts(QStringLiteral("retention.per_feed_default"), 0));
     REQUIRE_FALSE(accepts(QStringLiteral("retention.per_feed_default"), -1));
 }
@@ -109,9 +107,8 @@ TEST_CASE("test_settings_schema_double_range_bounds_the_value", "[settings_schem
 
 TEST_CASE("test_settings_schema_negative_values_are_rejected_where_zero_is_the_floor",
           "[settings_schema]") {
-    // 05 §7.2 gives no range for these rows, but a negative value is meaningless: a negative
-    // protect_unread_days silently disables unread protection (02 §6.1). No upper bound is
-    // added, because the spec states none.
+    // These rows have no specified range, but negative values are meaningless (a negative
+    // protect_unread_days silently disables unread protection). There is no upper bound.
     const QStringList keys = {
         QStringLiteral("retention.protect_unread_days"),
         QStringLiteral("reading.duplicate_window_hours"),
@@ -144,7 +141,6 @@ TEST_CASE("test_settings_schema_rejects_non_finite_numbers", "[settings_schema]"
         REQUIRE(validation.error.contains(QStringLiteral("reading.line_height")));
     }
 
-    // An integer row also refuses a non-finite number rather than truncating it.
     REQUIRE_FALSE(accepts(QStringLiteral("reading.font_size_px"),
                           QVariant(std::numeric_limits<double>::quiet_NaN())));
     REQUIRE_FALSE(accepts(QStringLiteral("reading.font_size_px"), QStringLiteral("nan")));
@@ -158,7 +154,7 @@ TEST_CASE("test_settings_schema_rejects_values_of_the_wrong_type", "[settings_sc
 }
 
 TEST_CASE("test_settings_schema_accepts_json_encoded_text_values", "[settings_schema]") {
-    // 05 §7.2 stores JSON-encoded typed values, so a reloaded setting arrives as text.
+    // Settings are stored as JSON, so a reloaded value arrives as text.
     const SettingValidation fontSize =
         SettingsSchema::validate(QStringLiteral("reading.font_size_px"), QStringLiteral("16"));
     REQUIRE(fontSize.ok);
@@ -200,9 +196,14 @@ TEST_CASE("test_settings_schema_rejects_an_unknown_key", "[settings_schema]") {
 }
 
 TEST_CASE("test_settings_schema_table_is_unique_and_complete", "[settings_schema]") {
-    // 27 rows from 05 §7.2 (including reading.mark_duplicates_read), plus one row per command
-    // in 05 §6. A duplicate key here would silently shadow a setting, so it is a test.
-    REQUIRE(SettingsSchema::specs().size() == 51);
+    // 38 settings plus one row per command shortcut. A duplicate key would silently shadow a
+    // setting.
+    REQUIRE(SettingsSchema::specs().size() == 62);
+    REQUIRE(SettingsSchema::contains(QStringLiteral("integrations.targets")));
+    REQUIRE(SettingsSchema::contains(QStringLiteral("integrations.digest_state")));
+    REQUIRE(SettingsSchema::contains(QStringLiteral("tts.rate")));
+    REQUIRE(SettingsSchema::contains(QStringLiteral("mcp.enabled")));
+    REQUIRE(SettingsSchema::contains(QStringLiteral("sync.interval_min")));
     QSet<QString> keys;
     for (const SettingSpec& spec : SettingsSchema::specs()) {
         keys.insert(spec.key);
@@ -217,10 +218,10 @@ TEST_CASE("test_settings_schema_shortcut_defaults_match_the_command_table", "[se
     REQUIRE(shortcutDefault(QStringLiteral("undo_read")) == QStringLiteral("Ctrl+Z"));
     REQUIRE(shortcutDefault(QStringLiteral("refresh_all")) == QStringLiteral("Ctrl+R"));
     REQUIRE(shortcutDefault(QStringLiteral("view_dashboard")) == QStringLiteral("6"));
-    // "open_original" is `o` / `Return` in 05 §6; the compiled-in binding is the primary one.
+    // "open_original" also responds to Return; the compiled-in default is the primary key.
     REQUIRE(shortcutDefault(QStringLiteral("open_original")) == QStringLiteral("o"));
 
-    // Every command 05 §6 lists is addressable, and "" (unbound) is a legal binding.
+    // "" means unbound and is a legal binding.
     REQUIRE(SettingsSchema::shortcutDefaults().size() == 24);
     for (const ShortcutDefault& shortcut : SettingsSchema::shortcutDefaults()) {
         const QString key = SettingsSchema::shortcutKey(shortcut.commandId);

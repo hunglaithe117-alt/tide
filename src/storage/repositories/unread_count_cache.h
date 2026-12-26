@@ -1,9 +1,9 @@
-// 02 §5.2 — the sidebar's per-feed unread badge, cached in memory and moved by deltas.
+// The sidebar's per-feed unread badge, cached in memory and moved by deltas.
 //
 // The load is one grouped query (ArticleRepository::unreadCounts); after that every ingest,
 // mark-read and undo adjusts the affected feeds instead of re-running it. The cache is a value
 // with no database handle: its owner is whatever lives as long as the sidebar, and the storage
-// thread hands it deltas after a command commits (05 §3.1).
+// thread hands it deltas after a command commits.
 #pragma once
 
 #include <QHash>

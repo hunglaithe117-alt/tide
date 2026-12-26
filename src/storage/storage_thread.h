@@ -1,7 +1,7 @@
-// The storage thread: one hand-rolled command loop owning the single Database (02 §4.1).
+// The storage thread: one hand-rolled command loop owning the single Database.
 //
 // There is no Qt event loop on this thread — no exec(), no QTimer — because the only work it
-// may do is a command from one of the two lanes (T1.4 correction 1). run() opens the Database
+// may do is a command from one of the two lanes. run() opens the Database
 // itself, so the handle is never constructed on the caller's thread and then read across a
 // thread boundary.
 //
@@ -31,8 +31,8 @@
 
 namespace tide::storage {
 
-// Size of the per-command latency ring (02 §4.1 diagnostics). Fixed so stats() never allocates
-// on the storage thread's critical path and the memory cost is known.
+// Size of the per-command latency ring. Fixed so stats() never allocates on the storage
+// thread's critical path and the memory cost is known.
 inline constexpr std::size_t kLatencySampleCapacity = 256;
 
 // One unit of work in a lane. A submitted command carries its QPromise (storage_engine.h); a
@@ -54,7 +54,7 @@ public:
 
     // Completes the caller's future. The loop calls this after emitDeltas() and the latency
     // sample, so a continuation (or waitForFinished()) never observes a model update that has
-    // not been emitted yet (02 §4.1).
+    // not been emitted yet.
     virtual void finish() {}
 };
 
@@ -79,10 +79,10 @@ public:
     StorageSignals* signalsObject() const;
     StorageStats stats() const;
 
-    // T1.6's backup abort. Runs on the storage thread during shutdown, before the queued
-    // Background commands are dropped and before the checkpoint (D-008), which is the only
-    // place a hook may touch the connection. A hook registered after shutdown has begun never
-    // runs.
+    // Registers a shutdown hook (e.g. the backup abort). Runs on the storage thread during
+    // shutdown, before the queued Background commands are dropped and before the checkpoint,
+    // which is the only place a hook may touch the connection. A hook registered after shutdown
+    // has begun never runs.
     void addCancelHook(std::function<void()> hook);
 
     // Idempotent. Sets closing_, rejects further submissions, lets the loop drain, and returns
@@ -106,7 +106,7 @@ private:
     void emitDeltas(CommandDeltas& deltas);
     void recordSampleLocked(qint64 elapsedMs);
 
-    // The 02 §4.1 shutdown sequence. Storage thread, after the loop returns.
+    // The shutdown sequence. Storage thread, after the loop returns.
     void shutdownSequence();
 
     const QString dbPath_;

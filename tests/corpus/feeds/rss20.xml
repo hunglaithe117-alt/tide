@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/"
+  xmlns:atom="http://www.w3.org/2005/Atom" xmlns:sy="http://purl.org/rss/1.0/modules/syndication/">
+  <channel>
+    <atom:link href="https://two.example/feed.xml" rel="self" type="application/rss+xml"/>
+    <title>Two &amp; Co</title>
+    <link>https://two.example/</link>
+    <description>RSS 2.0 sample</description>
+    <ttl>45</ttl>
+    <sy:updatePeriod>hourly</sy:updatePeriod>
+    <image><url>/logo.png</url><title>Two</title><link>https://two.example/</link></image>
+    <item>
+      <media:title>Wrong title</media:title>
+      <title>Generic &lt;b&gt;bold&lt;/b&gt; std::vector&lt;int&gt; it&amp;#8217;s</title>
+      <atom:link href="https://two.example/wrong" rel="replies"/>
+      <link>https://two.example/posts/1?a=1&amp;b=2</link>
+      <guid isPermaLink="false"> post-1 </guid>
+      <dc:creator>Grace Hopper</dc:creator>
+      <author>ignored@two.example</author>
+      <pubDate>Tue, 02 Jan 2024 03:04:05 EST</pubDate>
+      <description>&lt;p&gt;Short&lt;/p&gt;&lt;p&gt;summary &amp;amp; more&lt;/p&gt;</description>
+      <content:encoded><![CDATA[<p>Full <script>alert(1)</script> body</p>]]></content:encoded>
+      <enclosure url="/audio/1.mp3" length="1048576" type="audio/mpeg"/>
+      <media:group>
+        <media:content url="https://cdn.example/v.mp4" type="video/mp4" fileSize="99"><media:title>Clip</media:title></media:content>
+        <media:content url="https://cdn.example/v2" medium="video"/>
+      </media:group>
+      <media:thumbnail url="https://cdn.example/t.jpg"/>
+    </item>
+    <item>
+      <title>Guid is the link</title>
+      <guid>https://two.example/posts/2</guid>
+      <author>plain@two.example</author>
+      <pubDate>Mon, 01 Jan 2024 00:00:00 +0000</pubDate>
+      <description>Only a description</description>
+    </item>
+  </channel>
+</rss>

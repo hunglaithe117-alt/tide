@@ -1,5 +1,5 @@
-// Harness check for the offscreen UI suite: Qt builds a QApplication, the widget layer links,
-// and a platform bridge can be mocked without AppKit or UserNotifications (06 preamble).
+// Checks the offscreen UI test setup: Qt builds a QApplication, the widget layer links, and a
+// platform bridge can be mocked without AppKit or UserNotifications.
 #include <QtTest/QtTest>
 
 #include <QSignalSpy>

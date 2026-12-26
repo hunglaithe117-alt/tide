@@ -1,0 +1,56 @@
+{
+ "version": "https://jsonfeed.org/version/1.1",
+ "title": "JSON & Sons",
+ "home_page_url": "https://json.example/",
+ "feed_url": "https://json.example/feed.json",
+ "description": "JSON sample",
+ "favicon": "/favicon.ico",
+ "authors": [
+  {
+   "name": "Feed Author"
+  }
+ ],
+ "items": [
+  {
+   "id": "a1",
+   "url": "https://json.example/a1",
+   "title": "First",
+   "content_html": "<p>Hi</p>",
+   "content_text": "ignored",
+   "summary": "Short",
+   "date_published": "2024-05-01T12:00:00.123+07:00",
+   "authors": [
+    {
+     "name": "Item Author"
+    },
+    {
+     "name": "Second"
+    }
+   ],
+   "attachments": [
+    {
+     "url": "/a1.mp3",
+     "mime_type": "audio/mpeg",
+     "size_in_bytes": 4096,
+     "title": "Audio"
+    },
+    {
+     "url": "javascript:alert(1)",
+     "mime_type": "text/html"
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "external_url": "https://elsewhere.example/x",
+   "content_text": "a < b\n\nnext",
+   "date_modified": "2024-04-01"
+  },
+  {
+   "url": "https://json.example/no-id/?utm_source=feed",
+   "title": "No id",
+   "content_html": "<p>n</p>",
+   "date_published": "2024-03-01T00:00:00Z"
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel><title>T</title><link>https://t.example/</link>
+<item><guid>1</guid><title>One&nbsp;&mdash;&nbsp;two &bogus; &#8364;</title><description>x &lt;p&gt;y&lt;/p&gt; &amp;amp; z</description></item>
+<item><guid>2</guid><title>Later</title><description>&lt;p&gt;still markup&lt;/p&gt;</description></item>
+</channel></rss>

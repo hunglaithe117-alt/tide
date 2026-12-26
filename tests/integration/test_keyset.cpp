@@ -1,9 +1,8 @@
-// 08 §4 test 4 — keyset paging under concurrent writes (T1.5).
+// Keyset paging while rows are being written.
 //
-// "Concurrent" here means interleaved: rows are inserted between page fetches on the same
-// connection, which is the write pattern that breaks an OFFSET-based pager. A keyset pager must
-// return every row of the original snapshot exactly once and must not leak rows that were
-// inserted above the cursor.
+// Inserts are interleaved between page fetches on one connection, which breaks an OFFSET pager.
+// A keyset pager must return every original row exactly once and nothing inserted above the
+// cursor.
 #include <catch2/catch_test_macros.hpp>
 
 #include <QSet>
@@ -142,7 +141,7 @@ TEST_CASE("test_keyset_date_pages_skip_and_duplicate_nothing_when_newer_rows_arr
     const QVector<ArticleListItem> page1 = fetchPage(*db, query);
     REQUIRE(page1.size() == 20);
 
-    // The write that breaks an OFFSET pager: twenty rows newer than everything on page 1.
+    // Twenty rows newer than page 1: this breaks an OFFSET pager.
     QVector<IngestArticle> interleaved;
     for (int index = 0; index < 20; ++index) {
         interleaved.append(makeItem(QStringLiteral("new-%1").arg(index),
@@ -189,7 +188,7 @@ TEST_CASE("test_keyset_relevance_pages_cover_every_match_exactly_once", "[keyset
     REQUIRE(db.has_value());
     const qint64 feedId = addFeed(*db, QStringLiteral("k1"));
 
-    // Distinct term frequencies give distinct bm25 scores, which is what a rank cursor needs.
+    // Distinct term frequencies give distinct bm25 scores, which a rank cursor needs.
     QVector<IngestArticle> items;
     items.reserve(40);
     for (int index = 0; index < 40; ++index) {
@@ -239,8 +238,7 @@ TEST_CASE("test_keyset_pages_split_a_second_of_equal_timestamps_by_id", "[keyset
     REQUIRE(db.has_value());
     const qint64 feedId = addFeed(*db, QStringLiteral("k1"));
 
-    // 08 §4 test 4's real hazard in miniature: every row shares one published_at, so only the id
-    // tie-break keeps the pages from overlapping.
+    // All rows share one published_at, so only the id tie-break keeps pages from overlapping.
     QVector<IngestArticle> items;
     items.reserve(45);
     for (int index = 0; index < 45; ++index) {

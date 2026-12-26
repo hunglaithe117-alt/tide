@@ -1,5 +1,4 @@
-// What one submitted command sees: the live Database and the delta recorder for its batch
-// (02 §4.1, 05 §3.1).
+// What one submitted command sees: the live Database and the delta recorder for its batch.
 #pragma once
 
 #include <QVector>
@@ -12,12 +11,12 @@ class Database;
 
 // The deltas of one submitted command. A command records what it changed and the engine emits
 // at most one signal of each kind after the command's transaction has committed — never one
-// per row (05 §3.1 patches the list model in place, so a batch of 200 inserts must arrive as a
+// per row (the list model is patched in place, so a batch of 200 inserts must arrive as a
 // single articlesInserted()).
 //
 // Recording an id twice keeps it once: the model applies the same patch twice otherwise, which
 // is a wasted dataChanged() and, for inserted rows, a duplicate insert. Batches are bounded by
-// the 200-row transaction size of 02 §6.1, so the linear membership check is the cheap choice.
+// the 200-row transaction size, so the linear membership check is the cheap choice.
 class CommandDeltas {
 public:
     void inserted(const QVector<qint64>& articleIds) { appendUnique(&inserted_, articleIds); }
@@ -51,7 +50,7 @@ private:
 };
 
 // The argument of every command body. `db` is the single connection that lives on the storage
-// thread (ADR-004); `deltas` outlives the command and is drained by the engine.
+// thread; `deltas` outlives the command and is drained by the engine.
 struct StorageContext {
     Database& db;
     CommandDeltas& deltas;

@@ -1,4 +1,5 @@
-// The submit facade over StorageThread (02 §4.1).
+// The submit facade over StorageThread.
+//
 //
 // StorageEngine is a plain object owned by the caller's thread. It owns no QObject and no
 // connection: submit() moves a callable into the two-lane queue, the command runs on the
@@ -63,7 +64,7 @@ public:
     }
 
     // The storage loop calls this after emitDeltas() and the latency sample, so a continuation
-    // never reads a model that has not been told about the command's changes (02 §4.1).
+    // never reads a model that has not been told about the command's changes.
     void finish() override { promise_.finish(); }
 
     QFuture<Result> future() const { return future_; }
@@ -99,9 +100,9 @@ public:
                 priority, std::forward<Fn>(fn));
         QFuture<Result> future = command->future();
 
-        // 02 §4.1 — a rejected submit (closing, no start, or a failed start) returns an
-        // immediately canceled future: the command, and with it the promise, is destroyed
-        // before the caller receives the future, which is what marks it canceled.
+        // A rejected submit (closing, no start, or a failed start) returns an immediately
+        // canceled future: the command, and with it the promise, is destroyed before the caller
+        // receives the future, which is what marks it canceled.
         if (thread_) {
             thread_->enqueue(std::unique_ptr<StorageCommand>(std::move(command)));
         }
@@ -119,12 +120,12 @@ public:
     bool postAfter(StoragePriority priority, std::chrono::milliseconds delay,
                    std::function<void(StorageContext&)> fn);
 
-    // T1.6 registers the backup abort here. Hooks run on the storage thread during close(),
-    // after submissions are rejected and before the queued Background lane is dropped and the
-    // WAL is checkpointed (02 §4.1, D-008).
+    // Registers a shutdown hook (e.g. the backup abort). Hooks run on the storage thread during
+    // close(), after submissions are rejected and before the queued Background lane is dropped
+    // and the WAL is checkpointed.
     void addCancelHook(std::function<void()> hook);
 
-    // 02 §4.1 shutdown order: set closing_ → reject submits → run cancel hooks → drop queued
+    // Shutdown order: set closing_ → reject submits → run cancel hooks → drop queued
     // Background (destroying their promises cancels their futures) → run queued Interactive to
     // completion → finalize statements → PRAGMA wal_checkpoint(TRUNCATE) → close the handle.
     // Idempotent; blocks until the storage thread has exited, so it must be called from the
@@ -132,7 +133,7 @@ public:
     void close();
 
     // Valid from start() until close() returns, then nullptr. Connect queued; the object lives
-    // on the storage thread (T1.4 correction 2).
+    // on the storage thread.
     //
     // Qt's `signals` keyword macro is object-like (#define signals Q_SIGNALS), so an accessor
     // named `signals` cannot be called from any translation unit that includes Qt. One name,
@@ -147,7 +148,7 @@ private:
     std::optional<StorageError> startupError_;
     bool started_ = false;
     // Hooks registered before start() creates the thread. Draining them at start() is what keeps
-    // a service constructed first from losing its shutdown hook (02 §4.1).
+    // a service constructed first from losing its shutdown hook.
     std::vector<std::function<void()>> pendingCancelHooks_;
 };
 
